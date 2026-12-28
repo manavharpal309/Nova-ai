@@ -613,7 +613,7 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
         val box = box()
         val info = card(6)
         info.addView(textTitle("AI Call Assistant"))
-        info.addView(textDesc("Nova unknown aur spam calls ko screen karti hai aur call log yaad rakhti hai. Call kabhi block nahi hoti — sirf pehchan aur summary."))
+        info.addView(textDesc("Nova unknown aur spam calls ko screen karti hai, local spam list + telemarketing prefix + repeat-call patterns se pehchanti hai aur log rakhti hai. Spam auto-reject optional hai (default OFF)."))
         box.addView(info)
 
         val toggles = card(12)
@@ -633,6 +633,12 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
             "Unknown numbers screen karo",
             "Jo contact me nahi hai unhe bhi screen karo.",
             Prefs.KEY_CALL_SCREEN_UNKNOWN, false
+        ))
+        toggles.addView(NovaUi.hRule(activity))
+        toggles.addView(toggle(
+            "Spam calls auto-reject karo",
+            "Spam-marked ya spam list wale calls Nova reject kar degi. Default OFF.",
+            Prefs.KEY_CALL_BLOCK_SPAM, false
         ))
         box.addView(toggles)
 

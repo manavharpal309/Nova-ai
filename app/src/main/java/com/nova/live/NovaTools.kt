@@ -265,6 +265,87 @@ object NovaTools {
         )
         .put(
             function(
+                "notification_intelligence",
+                "Notification Intelligence: build a smart digest of recent notifications over a time window, grouped into urgent/action, important, promo/spam and other, with top apps and counts. Uses active notifications plus saved notification history. Use action=digest with hours (default 24) for 'last 6 ghante ke notifications ka summary do', 'notification intelligence chalao'; action=active for current shade summary. Needs Notification access.",
+                JSONObject()
+                    .put("action", prop("STRING", "digest or active", listOf("digest", "active")))
+                    .put("hours", prop("NUMBER", "How many hours back to include, 1 to 168, default 24")),
+                listOf("action")
+            )
+        )
+        .put(
+            function(
+                "smart_reply",
+                "Smart Reply: generate 3 context-aware reply options for a WhatsApp/SMS/message notification, or send a reply directly through the notification. Uses AI if a provider is configured, otherwise smart on-device templates. action=draft (optional app, sender, instructions) for 'smart reply do', 'reply draft banao Rahul ko'; action=send with app/sender and text to reply; action=list shows replyable notifications. Needs Notification access.",
+                JSONObject()
+                    .put("action", prop("STRING", "draft, send or list", listOf("draft", "send", "list")))
+                    .put("app", prop("STRING", "Optional app name/package, e.g. WhatsApp"))
+                    .put("sender", prop("STRING", "Optional sender/contact name"))
+                    .put("text", prop("STRING", "Reply text for action=send"))
+                    .put("instructions", prop("STRING", "Optional tone/content instructions for the draft"))
+            )
+        )
+        .put(
+            function(
+                "email_agent",
+                "Email Agent: inbox digest, reply drafting, follow-up reminders plus full email access through the user's configured IMAP/SMTP inbox (Settings > Connectors & Sync > Email Inbox). action=digest summarizes unread mail (count, days); action=draft_reply with uid and optional instructions/tone writes a reply draft; action=followup with uid and time HH:MM or minutes/hours sets a reminder; actions list/read/search/send/reply/status work like the email tool. Use for 'email digest do', 'is mail ka reply draft banao', 'follow up reminder set karo'.",
+                JSONObject()
+                    .put("action", prop("STRING", "digest, draft_reply, followup, list, read, search, send, reply or status", listOf("digest", "draft_reply", "followup", "list", "read", "search", "send", "reply", "status")))
+                    .put("uid", prop("NUMBER", "Email uid from list/digest"))
+                    .put("count", prop("NUMBER", "How many emails, default 8"))
+                    .put("days", prop("NUMBER", "Days to look back, default 3 for digest"))
+                    .put("unread_only", prop("BOOLEAN", "Only unread emails for digest, default true"))
+                    .put("query", prop("STRING", "Search query"))
+                    .put("keyword", prop("STRING", "Filter emails by keyword"))
+                    .put("sender", prop("STRING", "Filter by sender"))
+                    .put("to", prop("STRING", "Recipient for send"))
+                    .put("subject", prop("STRING", "Subject for send"))
+                    .put("body", prop("STRING", "Body text for send/reply"))
+                    .put("instructions", prop("STRING", "What the reply draft should say"))
+                    .put("tone", prop("STRING", "Reply tone, e.g. polite, short, firm"))
+                    .put("minutes", prop("NUMBER", "Follow-up reminder after N minutes"))
+                    .put("hours", prop("NUMBER", "Follow-up reminder after N hours"))
+                    .put("time", prop("STRING", "Follow-up reminder time HH:MM (24-hour)"))
+                    .put("note", prop("STRING", "Optional reminder note"))
+            )
+        )
+        .put(
+            function(
+                "call_screening",
+                "Call Screening upgrade: check if a number is spam/known/unknown using the user's local spam list, telemarketing prefixes (140/160), toll-free detection and recent call patterns; view screened call log; report or remove spam numbers; optionally auto-reject spam calls. Actions: check with number, log with count, report_spam with number/reason, remove_spam with number, block_on, block_off, status. Use for 'ye number spam hai kya', 'spam calls block karo', 'screened calls dikhao', 'is number ko spam report karo'.",
+                JSONObject()
+                    .put("action", prop("STRING", "check, log, report_spam, remove_spam, block_on, block_off or status", listOf("check", "log", "report_spam", "remove_spam", "block_on", "block_off", "status")))
+                    .put("number", prop("STRING", "Phone number to check/report/remove"))
+                    .put("reason", prop("STRING", "Optional reason when reporting spam"))
+                    .put("count", prop("NUMBER", "How many log entries, default 15"))
+            )
+        )
+        .put(
+            function(
+                "telegram_discord",
+                "Telegram and Discord messages via notifications: read recent Telegram/Discord notifications, reply directly to replyable message notifications, or open the app. No API keys needed — uses Nova Notification access. action=read (optional platform telegram|discord|all, count, keyword), action=reply (platform, sender, text), action=open (platform), action=status. Use for 'Telegram messages dikhao', 'Discord ka reply bhej do Rahul ko...', 'Telegram kholo'.",
+                JSONObject()
+                    .put("action", prop("STRING", "read, reply, open or status", listOf("read", "reply", "open", "status")))
+                    .put("platform", prop("STRING", "telegram, discord or all", listOf("telegram", "discord", "all")))
+                    .put("sender", prop("STRING", "Sender/contact name for reply"))
+                    .put("text", prop("STRING", "Reply text"))
+                    .put("keyword", prop("STRING", "Optional keyword filter for read"))
+                    .put("count", prop("NUMBER", "How many notifications, default 10"))
+            )
+        )
+        .put(
+            function(
+                "voice_note_transcribe",
+                "Voice Note Transcriber: while the user plays a WhatsApp/Telegram voice note (or any short audio) on the phone speaker, Nova listens through the microphone for a few seconds and returns a transcript plus Hinglish summary/action items. Free, on-device speech recognition; uses AI summary if configured. action=transcribe with seconds (5 to 60, default 20) and optional language (hindi, english, auto or locale like hi-IN). Tell the user to play the voice note loudly right after calling this tool.",
+                JSONObject()
+                    .put("action", prop("STRING", "transcribe", listOf("transcribe")))
+                    .put("seconds", prop("NUMBER", "How long to listen, 5 to 60, default 20"))
+                    .put("language", prop("STRING", "hindi, english or locale like hi-IN; empty for device default")),
+                listOf("action")
+            )
+        )
+        .put(
+            function(
                 "convert_units",
                 "Convert between units offline: length (mm, cm, m, km, inch, ft, yard, mile), weight (mg, g, kg, tonne, oz, lb, stone), temperature (C, F, K), volume (ml, l, gallon), speed (m/s, km/h, mph, knot), data (B, KB, MB, GB, TB), and time (sec, min, hour, day).",
                 JSONObject()
@@ -1052,6 +1133,7 @@ object ToolRunner {
     private val ASYNC_TOOLS = setOf(
         "get_weather", "screen_vision", "translate_screen",
         "translate_text", "get_news", "daily_briefing", "morning_briefing", "routine", "night_review", "notification_triage",
+        "notification_intelligence", "smart_reply", "email_agent", "call_screening", "telegram_discord", "voice_note_transcribe",
         "web_fetch", "live_rates", "qr_code", "camera_vision",
         "agent_task", "agent_control", "swarm", "council", "web_search", "wait",
         "termux_check", "termux_run", "build_apk", "opencode",
@@ -1138,6 +1220,30 @@ object ToolRunner {
             }
             "notification_triage" -> worker.execute {
                 val result = NotificationTriage.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "notification_intelligence" -> worker.execute {
+                val result = NotificationIntelligence.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "smart_reply" -> worker.execute {
+                val result = SmartReply.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "email_agent" -> worker.execute {
+                val result = EmailAgent.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "call_screening" -> worker.execute {
+                val result = CallScreeningTool.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "telegram_discord" -> worker.execute {
+                val result = TelegramDiscordTool.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "voice_note_transcribe" -> worker.execute {
+                val result = VoiceNoteTranscriber.command(appContext, args)
                 mainHandler.post { callback(result) }
             }
             "web_fetch" -> worker.execute {
@@ -1330,6 +1436,9 @@ object ToolRunner {
             "routine" -> Routine.command(context, args)
             "night_review" -> NightReview.command(context, args)
             "notification_triage" -> NotificationTriage.command(context, args)
+            "notification_intelligence" -> NotificationIntelligence.command(context, args)
+            "call_screening" -> CallScreeningTool.command(context, args)
+            "telegram_discord" -> TelegramDiscordTool.command(context, args)
             "convert_units" -> NovaExtras.convertUnits(
                 args.optDouble("value", Double.NaN),
                 args.optString("from"),
@@ -1371,6 +1480,9 @@ object ToolRunner {
             "read_file" -> fail("read_file must be called asynchronously")
             "list_files" -> fail("list_files must be called asynchronously")
             "email" -> fail("email must be called asynchronously")
+            "smart_reply" -> fail("smart_reply must be called asynchronously")
+            "email_agent" -> fail("email_agent must be called asynchronously")
+            "voice_note_transcribe" -> fail("voice_note_transcribe must be called asynchronously")
             "health_data" -> fail("health_data must be called asynchronously")
             "expenses" -> fail("expenses must be called asynchronously")
             "pc_control" -> fail("pc_control must be called asynchronously")

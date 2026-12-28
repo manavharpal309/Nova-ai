@@ -20,7 +20,16 @@ object ToolSelector {
     )
 
     private val GROUPS: List<Pair<Regex, Set<String>>> = listOf(
-        Regex("""\b(email|e-mail|mail|inbox|gmail)\b""") to setOf("email"),
+        Regex("""\b(email|e-mail|mail|inbox|gmail|follow[- ]?up)\b""") to setOf("email", "email_agent"),
+        Regex("""\b(notification intelligence|notification digest|notifications?.*(?:summary|digest)|(?:summary|digest).*notifications?|important notifications?)\b""") to
+            setOf("notification_intelligence", "notification_triage"),
+        Regex("""\b(smart reply|reply draft|draft reply|draft.*reply|reply.*draft|suggested repl(?:y|ies)|reply suggest|kya reply|reply kya)\b""") to
+            setOf("smart_reply"),
+        Regex("""\b(spam calls?|spam numbers?|number spam|unknown calls?|unknown numbers?|ye number|is number|number check|call screening|call screen|caller(?: id)?|block(?:ed)? calls?|report.*spam|screened calls|call log)\b""") to
+            setOf("call_screening", "call_log"),
+        Regex("""\b(telegram|discord)\b""") to setOf("telegram_discord"),
+        Regex("""\b(voice note|voice notes|voice message|voice msg|audio note|transcribe|transcription)\b""") to
+            setOf("voice_note_transcribe"),
         Regex("""\b(sms|otp|auto[- ]?reply)\b""") to setOf("read_sms", "auto_reply"),
         Regex("""\b(spam|promo|promotions?|triage|notification summary)\b""") to setOf("notification_triage"),
         Regex("""\b(whatsapp|watsapp|contacts?|call log|missed call|call history|dial|birthdays?|janamdin|wish)\b""") to

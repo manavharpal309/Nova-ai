@@ -10,31 +10,51 @@ import org.json.JSONObject
 class NovaCallScreeningService : CallScreeningService() {
 
     override fun onScreenCall(callDetails: Call.Details) {
-        val response = CallResponse.Builder().build()
         var action = "allowed"
+        var reject = false
         try {
             val number = callDetails.handle?.schemeSpecificPart?.trim().orEmpty().ifBlank { "Private number" }
             val isKnown = isKnownContact(number)
             val enabled = Prefs.callAssistantEnabled(this)
-            val flagSpam = enabled && Prefs.callScreenSpam(this) && !isKnown
-            val screenUnknown = enabled && Prefs.callScreenUnknown(this) && !isKnown
+            val assessment = CallScreeningTool.assess(this, number, isKnown)
             val verdict = when {
                 !enabled -> "ok"
-                flagSpam -> "spam"
-                screenUnknown -> "unknown"
                 isKnown -> "known"
+                assessment.category == "spam" && Prefs.callScreenSpam(this) -> "spam"
+                !isKnown && Prefs.callScreenUnknown(this) -> "unknown"
                 else -> "ok"
             }
             action = when (verdict) {
-                "spam" -> "allowed (flagged as spam)"
+                "spam" -> {
+                    if (Prefs.callBlockSpam(this)) {
+                        reject = true
+                        "blocked (spam)"
+                    } else {
+                        "allowed (flagged as spam)"
+                    }
+                }
                 "unknown" -> "allowed (unknown number)"
                 "known" -> "allowed (contact)"
                 else -> "allowed"
             }
-            appendLog(number, verdict, action, callDetails.creationTimeMillis.takeIf { it > 0 } ?: System.currentTimeMillis())
+            appendLog(
+                number,
+                verdict,
+                action,
+                callDetails.creationTimeMillis.takeIf { it > 0 } ?: System.currentTimeMillis(),
+                assessment.reason
+            )
         } catch (_: Throwable) {
         }
-        // Nova never blocks a call — it only screens and logs.
+        val response = if (reject) {
+            CallResponse.Builder()
+                .setDisallowCall(true)
+                .setRejectCall(true)
+                .setSkipNotification(true)
+                .build()
+        } else {
+            CallResponse.Builder().build()
+        }
         respondToCall(callDetails, response)
     }
 
@@ -54,7 +74,7 @@ class NovaCallScreeningService : CallScreeningService() {
         }
     }
 
-    private fun appendLog(number: String, verdict: String, action: String, at: Long) {
+    private fun appendLog(number: String, verdict: String, action: String, at: Long, reason: String) {
         try {
             val arr = try {
                 JSONArray(Prefs.callsLog(this))
@@ -66,6 +86,7 @@ class NovaCallScreeningService : CallScreeningService() {
                     .put("number", number.take(40))
                     .put("verdict", verdict)
                     .put("action", action)
+                    .put("reason", reason.take(160))
                     .put("at", at)
             )
             val trimmed = if (arr.length() > 60) {

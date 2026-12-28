@@ -91,7 +91,7 @@ object NotificationTriage {
     private fun hay(e: NovaNotificationListenerService.Entry): String =
         (e.title + " " + e.text).lowercase(Locale.US)
 
-    private fun categoryFor(e: NovaNotificationListenerService.Entry): String {
+    fun categoryFor(e: NovaNotificationListenerService.Entry): String {
         val h = hay(e)
         if (URGENT_KEYWORDS.any { h.contains(it) }) return "urgent"
         if (e.hasReply) return "important"

@@ -34,6 +34,9 @@ object VoiceGuardian {
         "smart_home",
         "memory_sync",
         "email",
+        "email_agent",
+        "smart_reply",
+        "telegram_discord",
         "voice_guardian"
     )
 

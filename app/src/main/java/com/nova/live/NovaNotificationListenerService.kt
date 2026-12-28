@@ -13,6 +13,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import org.json.JSONArray
 import org.json.JSONObject
 
 class NovaNotificationListenerService : NotificationListenerService() {
@@ -32,6 +33,10 @@ class NovaNotificationListenerService : NotificationListenerService() {
     companion object {
         private const val MAX_ENTRIES = 80
         private const val AUTO_REPLY_COOLDOWN_MS = 10 * 60 * 1000L
+        private const val LOG_PREFS = "nova_notification_log"
+        private const val LOG_KEY = "items"
+        private const val MAX_LOG = 160
+        private val logLock = Any()
         @Volatile
         private var instance: NovaNotificationListenerService? = null
         private val entries = LinkedHashMap<String, Entry>()
@@ -63,6 +68,78 @@ class NovaNotificationListenerService : NotificationListenerService() {
         }
 
         fun snapshot(): List<Entry> = synchronized(entries) { entries.values.toList() }
+
+        fun history(ctx: Context, hours: Int = 24, limit: Int = 80): List<Entry> {
+            val cutoff = System.currentTimeMillis() - hours.coerceIn(1, 168) * 3_600_000L
+            val out = mutableListOf<Entry>()
+            try {
+                synchronized(logLock) {
+                    val sp = ctx.getSharedPreferences(LOG_PREFS, Context.MODE_PRIVATE)
+                    val arr = try {
+                        JSONArray(sp.getString(LOG_KEY, "[]") ?: "[]")
+                    } catch (_: Throwable) {
+                        JSONArray()
+                    }
+                    for (i in arr.length() - 1 downTo 0) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val at = o.optLong("at", 0L)
+                        if (at < cutoff) continue
+                        out.add(
+                            Entry(
+                                key = "log:$i",
+                                app = o.optString("app", "App"),
+                                pkg = o.optString("pkg", ""),
+                                title = o.optString("title", ""),
+                                text = o.optString("text", ""),
+                                time = at,
+                                hasReply = false,
+                                replyIntent = null,
+                                replyInputs = emptyList()
+                            )
+                        )
+                        if (out.size >= limit) break
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+            return out
+        }
+
+        private fun persistLog(ctx: Context, entry: Entry) {
+            try {
+                synchronized(logLock) {
+                    val sp = ctx.getSharedPreferences(LOG_PREFS, Context.MODE_PRIVATE)
+                    val arr = try {
+                        JSONArray(sp.getString(LOG_KEY, "[]") ?: "[]")
+                    } catch (_: Throwable) {
+                        JSONArray()
+                    }
+                    val recent = mutableListOf<JSONObject>()
+                    for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { recent.add(it) }
+                    val last = recent.lastOrNull()
+                    val duplicate = last != null &&
+                        last.optString("pkg") == entry.pkg &&
+                        last.optString("title") == entry.title &&
+                        last.optString("text") == entry.text &&
+                        kotlin.math.abs(entry.time - last.optLong("at", 0L)) < 10 * 60_000L
+                    if (!duplicate) {
+                        recent.add(
+                            JSONObject()
+                                .put("app", entry.app)
+                                .put("pkg", entry.pkg)
+                                .put("title", entry.title)
+                                .put("text", entry.text)
+                                .put("at", entry.time)
+                        )
+                    }
+                    while (recent.size > MAX_LOG) recent.removeAt(0)
+                    val out = JSONArray()
+                    for (o in recent) out.put(o)
+                    sp.edit().putString(LOG_KEY, out.toString()).apply()
+                }
+            } catch (_: Throwable) {
+            }
+        }
 
         fun dismiss(key: String): Boolean {
             val svc = instance ?: return false
@@ -242,6 +319,10 @@ class NovaNotificationListenerService : NotificationListenerService() {
             }
             try {
                 NotificationTriage.onIncoming(applicationContext, entry.app, notification.packageName, title, text)
+            } catch (_: Throwable) {
+            }
+            try {
+                persistLog(applicationContext, entry)
             } catch (_: Throwable) {
             }
             try {
