@@ -144,6 +144,7 @@ class MainActivity : Activity() {
 
     private var userWantsSession = false
     private var chatOnly = false
+    private var sessionToolQuery: String? = null
     private var sessionReady = false
     private var reconnects = 0
     private var liveModelIndex = 0
@@ -2529,6 +2530,7 @@ class MainActivity : Activity() {
         chatOnly = !voiceMode
         VoiceGuardian.beginLiveSession(this, voiceMode)
         wakeQuery = if (voiceMode) initialQuery?.trim()?.takeIf { it.isNotEmpty() } else null
+        sessionToolQuery = initialQuery?.trim()?.takeIf { it.isNotEmpty() }
         userWantsSession = true
         reconnects = 0
         liveModelIndex = 0
@@ -2581,7 +2583,8 @@ class MainActivity : Activity() {
             onProblem = { msg ->
                 if (session === guarded.owner) Diag.report(this@MainActivity, "Connection", msg)
             },
-            model = model
+            model = model,
+            tools = NovaTools.declarationsFor(sessionToolQuery)
         )
         guarded.owner = s
         session = s
@@ -2639,6 +2642,7 @@ class MainActivity : Activity() {
         sessionGeneration++
         sessionReady = false
         wakeQuery = null
+        sessionToolQuery = null
         recoverScheduled = false
         CameraVision.stop()
         session?.disconnect()
@@ -2867,7 +2871,7 @@ class MainActivity : Activity() {
             openSettingsUi()
             return
         }
-        if (!userWantsSession) startSession(voiceMode = false)
+        if (!userWantsSession) startSession(voiceMode = false, initialQuery = text)
         session?.sendText(text)
         if (sessionReady) setStatus("SOCH RAHI HU…")
     }

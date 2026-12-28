@@ -1,0 +1,60 @@
+package com.nova.live
+
+object ToolSelector {
+
+    private val CORE = setOf(
+        "open_app", "open_site", "app_shortcut",
+        "set_reminder", "set_alarm", "set_timer",
+        "call_contact", "send_sms", "send_whatsapp",
+        "read_notifications", "reply_notification",
+        "clipboard", "share_text",
+        "device_info", "device_action", "set_brightness", "volume_exact", "play_media", "navigate",
+        "screen_text", "screen_vision", "translate_screen", "translate_text", "convert_units",
+        "tap", "type_text", "swipe", "screenshot", "take_photo", "camera_vision", "list_apps",
+        "save_note", "list_notes", "delete_note",
+        "get_weather", "web_search", "web_fetch",
+        "memory", "mood", "persona",
+        "agent_task", "agent_control", "schedule_agent", "trigger_agent",
+        "location"
+    )
+
+    private val GROUPS: List<Pair<Regex, Set<String>>> = listOf(
+        Regex("""\b(email|e-mail|mail|inbox|gmail)\b""") to setOf("email"),
+        Regex("""\b(sms|otp|auto[- ]?reply)\b""") to setOf("read_sms", "auto_reply"),
+        Regex("""\b(whatsapp|watsapp|contacts?|call log|missed call|call history|dial|birthdays?|janamdin|wish)\b""") to
+            setOf("contacts", "add_contact", "call_log", "birthdays", "auto_reply"),
+        Regex("""\b(reminders?|alarms?)\b""") to setOf("reminders_manage", "alarms_manage"),
+        Regex("""\b(calendar|meeting|appointment|event)\b""") to setOf("calendar", "birthdays"),
+        Regex("""\b(news|samachar|khabar|headlines?|daily briefing|briefing)\b""") to setOf("get_news", "daily_briefing"),
+        Regex("""\b(swarm|council|deep research|research|comparison|compare|brainstorm|essay|article|report|strategy|likho|likh do)\b""") to setOf("swarm", "council"),
+        Regex("""\b(health|steps?|sleep|neend|heart rate|workouts?|exercise|dawai|medicine|doctor)\b""") to setOf("health_data", "habits"),
+        Regex("""\b(habits?|aadat|paani|water|hydration)\b""") to setOf("habits"),
+        Regex("""\b(expenses?|kharcha|paise?|paisa|bill|budget|upi|payment|recharge|subscriptions?|transactions?)\b""") to setOf("expenses"),
+        Regex("""\b(stocks?|share market|crypto|bitcoin|gold|silver|dollar|currency|exchange rate|live rates?)\b""") to setOf("live_rates", "expenses"),
+        Regex("""\b(files?|folders?|pdf|documents?|docs?|scan|kagaz)\b""") to setOf("list_files", "read_file", "doc_scan"),
+        Regex("""\b(gallery|photos?|videos?|media|pictures?|tasveer)\b""") to setOf("media_gallery", "list_files", "read_file"),
+        Regex("""\b(generate|draw|create|make)\b.*\b(image|photo|picture|wallpaper|logo|sticker)\b|\b(image|photo|picture|tasveer|wallpaper|logo|sticker)\b.*\b(banao|bana do|banao|generate|draw|create)\b""") to setOf("generate_image", "media_gallery"),
+        Regex("""\b(qr|barcode)\b""") to setOf("qr_code", "scan_qr"),
+        Regex("""\b(termux|opencode|apk|gradle|github|repo|ssh|adb|shell|terminal|compile|coding|python|javascript|kotlin)\b""") to
+            setOf("termux_check", "termux_run", "termux_job", "build_apk", "opencode", "pc_control"),
+        Regex("""\b(pc|laptop|computer)\b|\b(code|build|script|command)\b.*\b(karo|kro|run|chalao|banao|likho|fix|write)\b""") to
+            setOf("termux_check", "termux_run", "termux_job", "build_apk", "opencode", "pc_control"),
+        Regex("""\b(smart ?home|home assistant|lights?|fan|switch|plug)\b""") to setOf("smart_home"),
+        Regex("""\b(backup|webdav|cloud sync|memory sync|export|import)\b""") to setOf("memory_sync"),
+        Regex("""\b(voice guardian|away mode|guardian|unknown voice|anjaan awaaz)\b""") to setOf("voice_guardian"),
+        Regex("""\b(screen ?time|phone usage|usage stats?)\b""") to setOf("screen_time")
+    )
+
+    fun select(query: String?): Set<String> {
+        val out = LinkedHashSet(CORE)
+        val q = query?.trim()?.lowercase().orEmpty()
+        if (q.isEmpty()) return out
+        for ((pattern, tools) in GROUPS) {
+            if (pattern.containsMatchIn(q)) out.addAll(tools)
+        }
+        return out
+    }
+
+    fun isDynamic(name: String): Boolean =
+        name.startsWith("custom_") || name.startsWith("mcp_")
+}

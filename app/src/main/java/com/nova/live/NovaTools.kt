@@ -932,6 +932,18 @@ object NovaTools {
         return all
     }
 
+    fun declarationsFor(query: String?): JSONArray {
+        val all = declarations()
+        val wanted = ToolSelector.select(query)
+        val out = JSONArray()
+        for (i in 0 until all.length()) {
+            val decl = all.optJSONObject(i) ?: continue
+            val name = decl.optString("name", "")
+            if (name in wanted || ToolSelector.isDynamic(name)) out.put(decl)
+        }
+        return if (out.length() > 0) out else all
+    }
+
     private fun prop(type: String, description: String, enumValues: List<String>? = null): JSONObject {
         val o = JSONObject().put("type", type).put("description", description)
         if (enumValues != null) {

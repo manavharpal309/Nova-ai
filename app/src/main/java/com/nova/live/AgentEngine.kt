@@ -274,7 +274,7 @@ object AgentEngine {
         var sessionSteps = 0
         var apiCalls = 0
         val memoryText = memoryBlock(ctx)
-        val agentDecls = agentDeclarations()
+        var agentDecls = agentDeclarations(goal)
         val verifyDecls = verifyDeclarations()
 
         runningGoal = goal
@@ -461,6 +461,8 @@ object AgentEngine {
             }
             saveCp("running")
         }
+
+        agentDecls = agentDeclarations(goal + "\n" + planText(plan))
 
         var finalText = ""
         var stopReason = ""
@@ -1030,8 +1032,8 @@ object AgentEngine {
         }
     }
 
-    private fun agentDeclarations(): JSONArray {
-        val all = NovaTools.declarations()
+    private fun agentDeclarations(query: String): JSONArray {
+        val all = NovaTools.declarationsFor(query)
         val out = JSONArray()
         for (i in 0 until all.length()) {
             val decl = all.optJSONObject(i) ?: continue

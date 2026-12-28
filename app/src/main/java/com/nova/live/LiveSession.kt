@@ -23,7 +23,8 @@ class LiveSession(
     private val systemPrompt: String,
     private val listener: Listener,
     private val onProblem: (String) -> Unit = {},
-    private val model: String = MODEL
+    private val model: String = MODEL,
+    private val tools: JSONArray = NovaTools.declarations()
 ) {
     @Volatile
     private var lastLiveTokens = 0
@@ -299,7 +300,7 @@ class LiveSession(
             .put("generationConfig", generationConfig)
             .put(
                 "tools",
-                JSONArray().put(JSONObject().put("functionDeclarations", NovaTools.declarations()))
+                JSONArray().put(JSONObject().put("functionDeclarations", tools))
             )
             .put(
                 "systemInstruction",

@@ -74,7 +74,16 @@ jobs:
       - name: Build release APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          set +e
+          ./gradlew assembleRelease --no-daemon --stacktrace > build.log 2>&1
+          code=$?
+          tail -n 25 build.log
+          if [ $code -ne 0 ]; then
+            msg=$(grep -E "^e: |error:|FAILURE:|What went wrong|Execution failed|Unresolved reference" build.log | head -n 12 | tr '\n' ' ' | cut -c1-1200)
+            [ -n "$msg" ] || msg=$(tail -n 6 build.log | tr '\n' ' ')
+            echo "::error title=Gradle build failed::$msg"
+            exit $code
+          fi
 
       - name: Prepare APK
         id: apk
