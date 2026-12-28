@@ -1772,7 +1772,7 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
 
         val updateCard = card(12)
         updateCard.addView(textTitle("App Updater"))
-        updateCard.addView(textDesc("Auto update ON hai — app khulte hi check hota hai aur naya version ho to update notification aata hai; notification tap karo to seedha download start. Manual check ke liye Check update dabao. Apna feed chahiye to JSON URL daalo (format: {\"versionCode\":127,\"versionName\":\"2.26\",\"url\":\"https://.../nova.apk\",\"notes\":\"...\",\"sha256\":\"optional\"}). 16 parallel chunks se fast download hota hai; final Android install prompt me Install dabana padta hai."))
+        updateCard.addView(textDesc("Default update feed set hai — bas Check update dabao. Apna feed chahiye to JSON URL daalo (format: {\"versionCode\":127,\"versionName\":\"2.26\",\"url\":\"https://.../nova.apk\",\"notes\":\"...\",\"sha256\":\"optional\"}). Naya APK fast download hoke install prompt khulega (timeout par auto retry + fallback)."))
         val feedField = plainField("Update feed URL", Updater.feedUrl(activity))
         updateCard.addView(feedField)
         val updateBtns = LinearLayout(activity).apply {

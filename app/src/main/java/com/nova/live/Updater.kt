@@ -1,9 +1,6 @@
 package com.nova.live
 
-import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -28,23 +25,17 @@ import java.util.concurrent.atomic.AtomicLong
 
 object Updater {
     const val DEFAULT_FEED_URL = "https://raw.githubusercontent.com/manavharpal309/Nova-ai/main/update.json"
-    const val ACTION_DIRECT_UPDATE = "com.nova.live.action.DIRECT_UPDATE"
-    const val EXTRA_DIRECT_UPDATE = "direct_update"
-    private const val UA = "Nova/2.47 (Android)"
+    private const val UA = "Nova/2.48 (Android)"
     private const val UPDATE_NOTIF_ID = 7741
-    private const val UPDATE_AVAILABLE_NOTIF_ID = 7742
-    private const val UPDATE_CHANNEL = "nova_update"
     private const val CHUNK_SIZE = 512L * 1024L
     private const val PARALLEL_CHUNKS = 16
     private const val CHUNK_ATTEMPTS = 6
-    private const val AUTO_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
-    private const val NOTIFY_COOLDOWN_MS = 12L * 60L * 60L * 1000L
-    @Volatile private var downloadInProgress = false
+    private const val FEED_ATTEMPTS = 2
     private val main = Handler(Looper.getMainLooper())
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
             .callTimeout(0, TimeUnit.SECONDS)
@@ -125,24 +116,30 @@ object Updater {
         if (!feed.startsWith("http://") && !feed.startsWith("https://")) {
             return JSONObject().put("ok", false).put("error", "Feed URL http:// ya https:// se start hona chahiye")
         }
-        return try {
-            val request = Request.Builder()
-                .url(feed)
-                .header("User-Agent", UA)
-                .get()
-                .build()
-            client.newCall(request).execute().use { response ->
-                val raw = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    return JSONObject().put("ok", false)
-                        .put("error", "Update feed HTTP ${response.code}")
+        var lastError = "Update check failed"
+        for (attempt in 1..FEED_ATTEMPTS) {
+            try {
+                val request = Request.Builder()
+                    .url(feed)
+                    .header("User-Agent", UA)
+                    .get()
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    val raw = response.body?.string().orEmpty()
+                    if (response.isSuccessful) return parseFeed(ctx, raw)
+                    lastError = "Update feed HTTP ${response.code}"
                 }
-                parseFeed(ctx, raw)
+            } catch (t: Throwable) {
+                lastError = "Update check failed: ${t.message ?: t.javaClass.simpleName}"
             }
-        } catch (t: Throwable) {
-            JSONObject().put("ok", false)
-                .put("error", "Update check failed: ${t.message ?: t.javaClass.simpleName}")
+            if (attempt < FEED_ATTEMPTS) {
+                try {
+                    Thread.sleep(800L)
+                } catch (_: InterruptedException) {
+                }
+            }
         }
+        return JSONObject().put("ok", false).put("error", lastError)
     }
 
     private fun sha256(file: File): String {
@@ -165,36 +162,56 @@ object Updater {
     }
 
     private fun probeSize(url: String): Pair<Long, Boolean> {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", UA)
-            .header("Range", "bytes=0-0")
-            .get()
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (response.code == 206) {
-                val total = response.header("Content-Range").orEmpty()
+        try {
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", UA)
+                .header("Accept-Encoding", "identity")
+                .header("Range", "bytes=0-0")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val rangeTotal = response.header("Content-Range").orEmpty()
                     .substringAfterLast('/').toLongOrNull() ?: -1L
-                return total to (total > 0L)
+                if (response.code == 206 && rangeTotal > 0L) return rangeTotal to true
+                if (response.isSuccessful) {
+                    val len = response.body?.contentLength() ?: -1L
+                    return (if (len > 0L) len else rangeTotal) to false
+                }
             }
-            if (response.isSuccessful) {
-                return (response.body?.contentLength() ?: -1L) to false
+        } catch (_: Throwable) {
+        }
+        try {
+            val head = Request.Builder()
+                .url(url)
+                .header("User-Agent", UA)
+                .header("Accept-Encoding", "identity")
+                .head()
+                .build()
+            client.newCall(head).execute().use { response ->
+                if (response.isSuccessful) {
+                    val len = response.body?.contentLength() ?: -1L
+                    val ranges = response.header("Accept-Ranges").orEmpty().contains("bytes", ignoreCase = true)
+                    return len to (len > 0L && ranges)
+                }
             }
-            if (response.code != 416) throw IllegalStateException("APK download HTTP ${response.code}")
+        } catch (_: Throwable) {
         }
         return -1L to false
     }
 
-    private fun downloadSingle(url: String, temp: File, onProgress: (Int) -> Unit) {
+    private fun downloadSingle(url: String, temp: File, knownTotal: Long, onProgress: (Int) -> Unit) {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", UA)
+            .header("Accept-Encoding", "identity")
             .get()
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IllegalStateException("APK download HTTP ${response.code}")
             val body = response.body ?: throw IllegalStateException("APK download body missing")
-            val total = body.contentLength()
+            val bodyLen = body.contentLength()
+            val total = if (bodyLen > 0L) bodyLen else knownTotal
             var done = 0L
             var lastPct = -1
             FileOutputStream(temp).use { out ->
@@ -237,6 +254,7 @@ object Updater {
                 val request = Request.Builder()
                     .url(url)
                     .header("User-Agent", UA)
+                    .header("Accept-Encoding", "identity")
                     .header("Range", "bytes=$start-${end - 1}")
                     .get()
                     .build()
@@ -317,11 +335,47 @@ object Updater {
         val target = apkFile(ctx)
         val temp = File(target.parentFile, "nova-update.apk.tmp")
         if (temp.exists()) temp.delete()
-        val (total, ranged) = probeSize(url)
+        val probe = try {
+            probeSize(url)
+        } catch (_: Throwable) {
+            -1L to false
+        }
+        val total = probe.first
+        val ranged = probe.second
+        var done = false
         if (ranged && total > 2L * 1024L * 1024L) {
-            downloadParallel(url, total, temp, onProgress)
-        } else {
-            downloadSingle(url, temp, onProgress)
+            try {
+                downloadParallel(url, total, temp, onProgress)
+                done = true
+            } catch (_: Throwable) {
+                if (temp.exists()) temp.delete()
+                try {
+                    onProgress(0)
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        if (!done) {
+            if (temp.exists()) temp.delete()
+            var lastError: Throwable? = null
+            for (attempt in 1..2) {
+                try {
+                    downloadSingle(url, temp, total, onProgress)
+                    lastError = null
+                    break
+                } catch (t: Throwable) {
+                    lastError = t
+                    if (temp.exists()) temp.delete()
+                    if (attempt < 2) {
+                        try {
+                            Thread.sleep(1000L)
+                        } catch (_: InterruptedException) {
+                        }
+                    }
+                }
+            }
+            val err = lastError
+            if (err != null) throw err
         }
         val size = temp.length()
         if (size < 10_000L) {
@@ -377,102 +431,6 @@ object Updater {
         return "Naya version download ho gaya — install prompt khol diya, Install dabao"
     }
 
-    private fun ensureUpdateChannel(ctx: Context) {
-        try {
-            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            if (nm.getNotificationChannel(UPDATE_CHANNEL) == null) {
-                val ch = NotificationChannel(
-                    UPDATE_CHANNEL,
-                    "Nova Updates",
-                    NotificationManager.IMPORTANCE_DEFAULT
-                )
-                ch.description = "Nova app update notifications"
-                nm.createNotificationChannel(ch)
-            }
-        } catch (_: Throwable) {
-        }
-    }
-
-    private fun cancelAvailableNotif(ctx: Context) {
-        try {
-            (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
-                ?.cancel(UPDATE_AVAILABLE_NOTIF_ID)
-        } catch (_: Throwable) {
-        }
-    }
-
-    private fun notifyAvailable(ctx: Context, result: JSONObject) {
-        try {
-            ensureUpdateChannel(ctx)
-            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            val versionName = result.optString("versionName", "Naya")
-            val notes = result.optString("notes", "").trim()
-            val launch = Intent(ctx, MainActivity::class.java).apply {
-                action = ACTION_DIRECT_UPDATE
-                putExtra(EXTRA_DIRECT_UPDATE, true)
-                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            }
-            val pi = PendingIntent.getActivity(
-                ctx,
-                UPDATE_AVAILABLE_NOTIF_ID,
-                launch,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                Notification.Builder(ctx, UPDATE_CHANNEL)
-            } else {
-                Notification.Builder(ctx)
-            }
-            val detail = if (notes.isBlank()) {
-                "Tap karo — direct download aur install prompt kholo"
-            } else {
-                "Tap karo — direct download. $notes"
-            }
-            builder.setSmallIcon(android.R.drawable.stat_notify_sync)
-                .setContentTitle("Nova $versionName update available")
-                .setContentText("Tap karo — direct download aur install")
-                .setStyle(Notification.BigTextStyle().bigText("Nova $versionName update available. $detail"))
-                .setAutoCancel(true)
-                .setContentIntent(pi)
-            nm.notify(UPDATE_AVAILABLE_NOTIF_ID, builder.build())
-        } catch (_: Throwable) {
-        }
-    }
-
-    fun autoCheckAndNotify(ctx0: Context, force: Boolean = false) {
-        val ctx = appCtx(ctx0)
-        val prefs = Prefs.get(ctx)
-        val now = System.currentTimeMillis()
-        val lastCheck = prefs.getLong(Prefs.KEY_UPDATE_LAST_CHECK, 0L)
-        if (!force && lastCheck > 0L && lastCheck <= now && now - lastCheck < AUTO_CHECK_INTERVAL_MS) return
-        Thread {
-            try {
-                val result = check(ctx, feedUrl(ctx))
-                if (!result.optBoolean("ok", false)) return@Thread
-                Prefs.get(ctx).edit().putLong(Prefs.KEY_UPDATE_LAST_CHECK, System.currentTimeMillis()).apply()
-                if (!result.optBoolean("available", false)) {
-                    cancelAvailableNotif(ctx)
-                    return@Thread
-                }
-                if (downloadInProgress) return@Thread
-                val code = result.optInt("versionCode", 0)
-                if (code <= 0) return@Thread
-                val p = Prefs.get(ctx)
-                val lastCode = p.getInt(Prefs.KEY_UPDATE_NOTIFIED_CODE, 0)
-                val lastAt = p.getLong(Prefs.KEY_UPDATE_NOTIFIED_AT, 0L)
-                if (lastCode == code && lastAt > 0L && lastAt <= now && now - lastAt < NOTIFY_COOLDOWN_MS) {
-                    return@Thread
-                }
-                p.edit()
-                    .putInt(Prefs.KEY_UPDATE_NOTIFIED_CODE, code)
-                    .putLong(Prefs.KEY_UPDATE_NOTIFIED_AT, now)
-                    .apply()
-                notifyAvailable(ctx, result)
-            } catch (_: Throwable) {
-            }
-        }.start()
-    }
-
     fun checkAndInstall(
         ctx0: Context,
         url: String,
@@ -480,8 +438,6 @@ object Updater {
         onProgress: (Int) -> Unit = {}
     ) {
         val ctx = appCtx(ctx0)
-        downloadInProgress = true
-        cancelAvailableNotif(ctx)
         Thread {
             var ok = false
             var message = ""
@@ -491,7 +447,6 @@ object Updater {
                 if (!result.optBoolean("ok", false)) {
                     message = result.optString("error", "Update check failed")
                 } else if (!result.optBoolean("available", false)) {
-                    cancelAvailableNotif(ctx)
                     message = "Aap latest version (${result.optString("currentName", currentVersionName(ctx))}) par ho"
                     ok = true
                 } else {
@@ -545,7 +500,6 @@ object Updater {
             } catch (t: Throwable) {
                 message = "Update failed: ${t.message ?: t.javaClass.simpleName}"
             } finally {
-                downloadInProgress = false
                 if (notifyShown) cancelDownloadNotif(ctx)
             }
             main.post { callback(ok, message) }

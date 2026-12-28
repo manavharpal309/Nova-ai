@@ -26,7 +26,7 @@ object WebResearchTools {
 
     private const val UA =
         "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 " +
-            "(KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36 Nova/2.47"
+            "(KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36 Nova/2.48"
     private const val DESKTOP_UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
             "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
