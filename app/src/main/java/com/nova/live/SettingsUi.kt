@@ -1654,6 +1654,41 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
         briefingCard.addView(briefingBtns)
         box.addView(briefingCard)
 
+        val nightCard = card(12)
+        nightCard.addView(textTitle("Night Review Agent"))
+        nightCard.addView(textDesc("Raat ko set time par din ka summary: habits/paani, reminders, calendar, kharcha, screen time, battery, kal ka mausam aur plan. Free, on-device."))
+        val nightTimeField = plainField("Time 24-hour, e.g. 22:00", NightReview.configuredTime(activity))
+        nightCard.addView(nightTimeField)
+        nightCard.addView(toggle("Sirf weekdays (Mon-Fri)", "Weekend par night review band rahega", Prefs.KEY_NIGHT_WEEKDAYS, false))
+        nightCard.addView(saveButton("Save & ON") {
+            val res = NightReview.enable(
+                activity,
+                nightTimeField.text.toString(),
+                Prefs.get(activity).getBoolean(Prefs.KEY_NIGHT_WEEKDAYS, false)
+            )
+            host.settingsToast(res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" })
+        })
+        val nightBtns = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        nightBtns.addView(NovaUi.softButton(activity, "Test now", NovaUi.accent, {
+            if (NightReviewService.start(activity, test = true)) {
+                host.settingsToast("Night Review ban raha hai — notification check karo")
+            } else {
+                host.settingsToast("Night Review start nahi hua")
+            }
+        }, 44), LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(5) })
+        nightBtns.addView(NovaUi.softButton(activity, "OFF", NovaUi.violet, {
+            val res = NightReview.disable(activity)
+            host.settingsToast(res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" })
+        }, 44), LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(5) })
+        nightCard.addView(nightBtns)
+        box.addView(nightCard)
+
         val updateCard = card(12)
         updateCard.addView(textTitle("App Updater"))
         updateCard.addView(textDesc("Update feed JSON URL do (format: {\"versionCode\":127,\"versionName\":\"2.26\",\"url\":\"https://.../nova.apk\",\"notes\":\"...\",\"sha256\":\"optional\"}). Check karte hi naya APK download hoke install prompt khulega."))

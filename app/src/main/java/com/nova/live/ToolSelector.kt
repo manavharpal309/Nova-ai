@@ -15,7 +15,7 @@ object ToolSelector {
         "get_weather", "web_search", "web_fetch",
         "memory", "mood", "persona",
         "agent_task", "agent_control", "schedule_agent", "trigger_agent", "routine",
-        "morning_briefing", "daily_briefing",
+        "morning_briefing", "night_review", "daily_briefing",
         "location"
     )
 

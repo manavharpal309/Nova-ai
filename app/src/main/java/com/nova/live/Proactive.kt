@@ -579,6 +579,21 @@ class AgentAlarmReceiver : BroadcastReceiver() {
                                 }
                             }.start()
                         }
+                    } else if (item.optString("kind") == "night_review") {
+                        if (!NightReviewService.start(ctx)) {
+                            val pending = goAsync()
+                            Thread {
+                                try {
+                                    NightReview.deliver(ctx)
+                                } catch (_: Throwable) {
+                                } finally {
+                                    try {
+                                        pending.finish()
+                                    } catch (_: Throwable) {
+                                    }
+                                }
+                            }.start()
+                        }
                     } else if (goal.isNotEmpty()) {
                         Proactive.fireGoal(ctx, goal, "schedule")
                     }

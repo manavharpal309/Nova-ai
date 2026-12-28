@@ -242,6 +242,17 @@ object NovaTools {
         )
         .put(
             function(
+                "night_review",
+                "Set up or control the Night Review Agent. It runs in the background at a chosen time and sends a notification with the day's review: habits and water, pending/tomorrow reminders, calendar events, today's expenses, screen time, battery, tomorrow's weather and a plan line for tomorrow — all free and on-device. Use action=on for 'night review on karo', 'raat 10 baje din ka summary bhejo'; optional time HH:MM (24-hour, default 22:00) and repeat daily or weekdays. Use action=off to stop, action=status to check settings and next run, action=test to send a review now.",
+                JSONObject()
+                    .put("action", prop("STRING", "status, on, off or test", listOf("status", "on", "off", "test")))
+                    .put("time", prop("STRING", "Night review time in 24-hour HH:MM, default 22:00"))
+                    .put("repeat", prop("STRING", "daily or weekdays", listOf("daily", "weekdays"))),
+                listOf("action")
+            )
+        )
+        .put(
+            function(
                 "convert_units",
                 "Convert between units offline: length (mm, cm, m, km, inch, ft, yard, mile), weight (mg, g, kg, tonne, oz, lb, stone), temperature (C, F, K), volume (ml, l, gallon), speed (m/s, km/h, mph, knot), data (B, KB, MB, GB, TB), and time (sec, min, hour, day).",
                 JSONObject()
@@ -1028,7 +1039,7 @@ object ToolRunner {
 
     private val ASYNC_TOOLS = setOf(
         "get_weather", "screen_vision", "translate_screen",
-        "translate_text", "get_news", "daily_briefing", "morning_briefing", "routine",
+        "translate_text", "get_news", "daily_briefing", "morning_briefing", "routine", "night_review",
         "web_fetch", "live_rates", "qr_code", "camera_vision",
         "agent_task", "agent_control", "swarm", "council", "web_search", "wait",
         "termux_check", "termux_run", "build_apk", "opencode",
@@ -1107,6 +1118,10 @@ object ToolRunner {
             }
             "routine" -> worker.execute {
                 val result = Routine.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "night_review" -> worker.execute {
+                val result = NightReview.command(appContext, args)
                 mainHandler.post { callback(result) }
             }
             "web_fetch" -> worker.execute {
@@ -1297,6 +1312,7 @@ object ToolRunner {
             "daily_briefing" -> NovaExtras.dailyBriefing(context, args.optString("city").trim())
             "morning_briefing" -> Briefing.command(context, args)
             "routine" -> Routine.command(context, args)
+            "night_review" -> NightReview.command(context, args)
             "convert_units" -> NovaExtras.convertUnits(
                 args.optDouble("value", Double.NaN),
                 args.optString("from"),

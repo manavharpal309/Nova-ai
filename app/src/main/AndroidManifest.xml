@@ -178,6 +178,15 @@
                 android:value="On-device multi-step routine execution" />
         </service>
 
+        <service
+            android:name=".NightReviewService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="On-device night review summary notification" />
+        </service>
+
         <receiver
             android:name=".AgentAlarmReceiver"
             android:enabled="true"
