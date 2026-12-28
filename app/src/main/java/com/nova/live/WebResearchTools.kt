@@ -567,7 +567,10 @@ object WebResearchTools {
 
             val hist = item.optJSONArray("history") ?: JSONArray()
             val newHist = JSONArray().put(JSONObject().put("t", now()).put("p", price))
-            for (i in 0 until hist.length() && newHist.length() < 12) newHist.put(hist.opt(i))
+            for (i in 0 until hist.length()) {
+                if (newHist.length() >= 12) break
+                newHist.put(hist.opt(i))
+            }
             item.put("history", newHist)
 
             val changeText = when {
@@ -686,7 +689,10 @@ object WebResearchTools {
                 item.put("notifiedTarget", hitNow)
                 val oldHist = item.optJSONArray("history") ?: JSONArray()
                 val newHist = JSONArray().put(JSONObject().put("t", now()).put("p", price))
-                for (i in 0 until oldHist.length() && newHist.length() < 12) newHist.put(oldHist.opt(i))
+                for (i in 0 until oldHist.length()) {
+                    if (newHist.length() >= 12) break
+                    newHist.put(oldHist.opt(i))
+                }
                 item.put("history", newHist)
                 if (existingIdx >= 0) list[existingIdx] = item else list.add(item)
                 saveList(ctx, Prefs.KEY_PRICE_WATCHES, list)
