@@ -40,7 +40,7 @@ jobs:
 
       - name: Prepare signing
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSPHRASE: ${{ secrets.KEYSTORE_PASSPHRASE }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -49,18 +49,16 @@ jobs:
             echo "::error title=Signing::$1"
             { echo "### Signing diagnostic"; echo "$1"; } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
           }
-          echo "lens: k64=${#KEYSTORE_BASE64} pass=${#KEYSTORE_PASSWORD} alias=${#KEY_ALIAS} keypass=${#KEY_PASSWORD}"
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            diag "KEYSTORE_BASE64 secret is empty or missing (check secret name)"
+          echo "lens: passphrase=${#KEYSTORE_PASSPHRASE} store=${#KEYSTORE_PASSWORD} alias=${#KEY_ALIAS} keypass=${#KEY_PASSWORD}"
+          if [ -z "$KEYSTORE_PASSPHRASE" ]; then
+            diag "KEYSTORE_PASSPHRASE secret is empty or missing (check secret name)"
             exit 1
           fi
-          CLEAN=$(printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]')
-          if ! printf '%s' "$CLEAN" | base64 -d > nova-release.keystore 2> b64err.txt; then
-            diag "base64 decode failed: $(tr '\n' ' ' < b64err.txt) | raw_len=${#KEYSTORE_BASE64} clean_len=${#CLEAN}"
+          if ! openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -in nova-release.keystore.enc -out nova-release.keystore -pass env:KEYSTORE_PASSPHRASE 2> kerr.txt; then
+            diag "keystore decrypt failed: $(tr '\n' ' ' < kerr.txt | head -c 300)"
             exit 1
           fi
-          rm -f b64err.txt
-          echo "keystore bytes: $(wc -c < nova-release.keystore)"
+          rm -f kerr.txt
           if ! keytool -list -keystore nova-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2> kerr.txt; then
             diag "keytool check failed: $(tr '\n' ' ' < kerr.txt | head -c 300)"
             exit 1
