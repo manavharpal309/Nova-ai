@@ -187,6 +187,15 @@
                 android:value="On-device night review summary notification" />
         </service>
 
+        <service
+            android:name=".NotificationTriageService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="On-device notification triage summary" />
+        </service>
+
         <receiver
             android:name=".AgentAlarmReceiver"
             android:enabled="true"

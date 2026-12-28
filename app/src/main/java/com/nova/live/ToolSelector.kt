@@ -6,7 +6,7 @@ object ToolSelector {
         "open_app", "open_site", "app_shortcut",
         "set_reminder", "set_alarm", "set_timer",
         "call_contact", "send_sms", "send_whatsapp",
-        "read_notifications", "reply_notification",
+        "read_notifications", "reply_notification", "notification_triage",
         "clipboard", "share_text",
         "device_info", "device_action", "set_brightness", "volume_exact", "play_media", "navigate",
         "screen_text", "screen_vision", "translate_screen", "translate_text", "convert_units",
@@ -22,6 +22,7 @@ object ToolSelector {
     private val GROUPS: List<Pair<Regex, Set<String>>> = listOf(
         Regex("""\b(email|e-mail|mail|inbox|gmail)\b""") to setOf("email"),
         Regex("""\b(sms|otp|auto[- ]?reply)\b""") to setOf("read_sms", "auto_reply"),
+        Regex("""\b(spam|promo|promotions?|triage|notification summary)\b""") to setOf("notification_triage"),
         Regex("""\b(whatsapp|watsapp|contacts?|call log|missed call|call history|dial|birthdays?|janamdin|wish)\b""") to
             setOf("contacts", "add_contact", "call_log", "birthdays", "auto_reply"),
         Regex("""\b(reminders?|alarms?)\b""") to setOf("reminders_manage", "alarms_manage"),

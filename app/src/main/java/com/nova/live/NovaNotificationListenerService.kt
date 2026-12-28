@@ -20,6 +20,7 @@ class NovaNotificationListenerService : NotificationListenerService() {
     data class Entry(
         val key: String,
         val app: String,
+        val pkg: String,
         val title: String,
         val text: String,
         val time: Long,
@@ -31,6 +32,8 @@ class NovaNotificationListenerService : NotificationListenerService() {
     companion object {
         private const val MAX_ENTRIES = 80
         private const val AUTO_REPLY_COOLDOWN_MS = 10 * 60 * 1000L
+        @Volatile
+        private var instance: NovaNotificationListenerService? = null
         private val entries = LinkedHashMap<String, Entry>()
         private val autoReplyAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
         private val autoReplyHandler = Handler(Looper.getMainLooper())
@@ -60,6 +63,17 @@ class NovaNotificationListenerService : NotificationListenerService() {
         }
 
         fun snapshot(): List<Entry> = synchronized(entries) { entries.values.toList() }
+
+        fun dismiss(key: String): Boolean {
+            val svc = instance ?: return false
+            return try {
+                svc.cancelNotification(key)
+                synchronized(entries) { entries.remove(key) }
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
 
         fun sendReply(context: Context, key: String, text: String): Boolean {
             val entry = synchronized(entries) { entries[key] } ?: return false
@@ -149,10 +163,16 @@ class NovaNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        instance = this
         try {
             activeNotifications?.forEach { record(it, fromConnect = true) }
         } catch (_: Throwable) {
         }
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        if (instance === this) instance = null
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -194,6 +214,7 @@ class NovaNotificationListenerService : NotificationListenerService() {
         val entry = Entry(
             key = key,
             app = appLabel(notification.packageName),
+            pkg = notification.packageName,
             title = title,
             text = text,
             time = notification.postTime,
@@ -217,6 +238,10 @@ class NovaNotificationListenerService : NotificationListenerService() {
         if (!fromConnect) {
             try {
                 Proactive.onNotification(applicationContext, notification.packageName, entry.app, title, text)
+            } catch (_: Throwable) {
+            }
+            try {
+                NotificationTriage.onIncoming(applicationContext, entry.app, notification.packageName, title, text)
             } catch (_: Throwable) {
             }
             try {

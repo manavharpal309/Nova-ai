@@ -253,6 +253,18 @@ object NovaTools {
         )
         .put(
             function(
+                "notification_triage",
+                "Notification Triage Agent: classify active notifications into urgent, important, promo/spam and other, dismiss spam and draft replies — all on-device and free. Use action=summary for 'notifications triage karo', 'important notifications batao', 'notification summary'; action=clean for 'spam notifications hatao' or 'promo notifications clear karo' (dismisses promo/spam notifications only); action=drafts for suggested replies to replyable messages; action=on with optional time HH:MM (default 20:00), repeat daily|weekdays, auto_dismiss true/false (auto-clean promo at scheduled run) and urgent_alerts true/false (instant alert on urgent notifications while ON); action=off disables; action=status checks settings and next run; action=test sends a triage summary now. Needs Notification access.",
+                JSONObject()
+                    .put("action", prop("STRING", "summary, clean, drafts, on, off, status or test", listOf("summary", "clean", "drafts", "on", "off", "status", "test")))
+                    .put("time", prop("STRING", "Scheduled triage time in 24-hour HH:MM, default 20:00"))
+                    .put("repeat", prop("STRING", "daily or weekdays", listOf("daily", "weekdays")))
+                    .put("auto_dismiss", prop("BOOLEAN", "Auto-dismiss promo/spam notifications at scheduled triage; default false"))
+                    .put("urgent_alerts", prop("BOOLEAN", "Send an instant alert for urgent notifications while triage is ON; default true"))
+            )
+        )
+        .put(
+            function(
                 "convert_units",
                 "Convert between units offline: length (mm, cm, m, km, inch, ft, yard, mile), weight (mg, g, kg, tonne, oz, lb, stone), temperature (C, F, K), volume (ml, l, gallon), speed (m/s, km/h, mph, knot), data (B, KB, MB, GB, TB), and time (sec, min, hour, day).",
                 JSONObject()
@@ -1039,7 +1051,7 @@ object ToolRunner {
 
     private val ASYNC_TOOLS = setOf(
         "get_weather", "screen_vision", "translate_screen",
-        "translate_text", "get_news", "daily_briefing", "morning_briefing", "routine", "night_review",
+        "translate_text", "get_news", "daily_briefing", "morning_briefing", "routine", "night_review", "notification_triage",
         "web_fetch", "live_rates", "qr_code", "camera_vision",
         "agent_task", "agent_control", "swarm", "council", "web_search", "wait",
         "termux_check", "termux_run", "build_apk", "opencode",
@@ -1122,6 +1134,10 @@ object ToolRunner {
             }
             "night_review" -> worker.execute {
                 val result = NightReview.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "notification_triage" -> worker.execute {
+                val result = NotificationTriage.command(appContext, args)
                 mainHandler.post { callback(result) }
             }
             "web_fetch" -> worker.execute {
@@ -1313,6 +1329,7 @@ object ToolRunner {
             "morning_briefing" -> Briefing.command(context, args)
             "routine" -> Routine.command(context, args)
             "night_review" -> NightReview.command(context, args)
+            "notification_triage" -> NotificationTriage.command(context, args)
             "convert_units" -> NovaExtras.convertUnits(
                 args.optDouble("value", Double.NaN),
                 args.optString("from"),

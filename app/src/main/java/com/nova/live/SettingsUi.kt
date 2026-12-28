@@ -1689,6 +1689,49 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
         nightCard.addView(nightBtns)
         box.addView(nightCard)
 
+        val triageCard = card(12)
+        triageCard.addView(textTitle("Notification Triage Agent"))
+        triageCard.addView(textDesc("Notifications ko urgent, important, promo/spam me classify karta hai. Scheduled summary notification, promo auto-clean aur urgent alerts — sab on-device aur free. Notification access zaroori hai."))
+        triageCard.addView(actionRow("bell", NovaUi.amber, "Notification access", if (NovaNotificationListenerService.isEnabled(activity)) "On hai — triage kaam karega" else "Off hai — yahan tap karke on karo", {
+            host.settingsPermission("notifications")
+        }))
+        val triageTimeField = plainField("Time 24-hour, e.g. 20:00", NotificationTriage.configuredTime(activity))
+        triageCard.addView(triageTimeField)
+        triageCard.addView(toggle("Sirf weekdays (Mon-Fri)", "Weekend par triage summary band rahegi", Prefs.KEY_TRIAGE_WEEKDAYS, false))
+        triageCard.addView(toggle("Promo auto-clean karo", "Scheduled triage par promo/spam notifications khud hata do", Prefs.KEY_TRIAGE_AUTO_DISMISS, false))
+        triageCard.addView(toggle("Urgent par turant alert", "Triage ON rehte OTP, missed call, payment fail jaise urgent alerts par foran alert", Prefs.KEY_TRIAGE_URGENT_ALERTS, true))
+        triageCard.addView(saveButton("Save & ON") {
+            val prefs = Prefs.get(activity)
+            val res = NotificationTriage.enable(
+                activity,
+                triageTimeField.text.toString(),
+                prefs.getBoolean(Prefs.KEY_TRIAGE_WEEKDAYS, false),
+                prefs.getBoolean(Prefs.KEY_TRIAGE_AUTO_DISMISS, false),
+                prefs.getBoolean(Prefs.KEY_TRIAGE_URGENT_ALERTS, true)
+            )
+            host.settingsToast(res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" })
+        })
+        val triageBtns = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        triageBtns.addView(NovaUi.softButton(activity, "Test now", NovaUi.accent, {
+            if (NotificationTriageService.start(activity)) {
+                host.settingsToast("Triage summary ban rahi hai — notification check karo")
+            } else {
+                host.settingsToast("Triage start nahi hua")
+            }
+        }, 44), LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(5) })
+        triageBtns.addView(NovaUi.softButton(activity, "OFF", NovaUi.violet, {
+            val res = NotificationTriage.disable(activity)
+            host.settingsToast(res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" })
+        }, 44), LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(5) })
+        triageCard.addView(triageBtns)
+        box.addView(triageCard)
+
         val updateCard = card(12)
         updateCard.addView(textTitle("App Updater"))
         updateCard.addView(textDesc("Update feed JSON URL do (format: {\"versionCode\":127,\"versionName\":\"2.26\",\"url\":\"https://.../nova.apk\",\"notes\":\"...\",\"sha256\":\"optional\"}). Check karte hi naya APK download hoke install prompt khulega."))
