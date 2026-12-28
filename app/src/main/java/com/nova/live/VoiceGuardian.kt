@@ -45,7 +45,8 @@ object VoiceGuardian {
         "screen_recorder",
         "focus_automation",
         "floating_bubble",
-        "share_inbox"
+        "share_inbox",
+        "secure_vault"
     )
 
     data class Profile(val embeddings: List<FloatArray>, val baseThreshold: Float) {

@@ -698,6 +698,32 @@ object NovaTools {
         )
         .put(
             function(
+                "secure_vault",
+                "Encrypted on-device Secure Vault for passwords, secure notes, cards, WiFi and API keys (Android Keystore AES-256-GCM). Actions: add (title required; type login/note/card/wifi/api/other; optional username, password, url, notes, tags), get (by id or title; reveals full entry including password/notes), list (entries with passwords hidden), search (query), update (find by id/title; pass only fields to change; use new_title to rename; use clear_fields to empty fields), delete (id/title), clear (deletes ALL entries; requires confirm=true), generate (strong random password; length 6-64 default 16, symbols/digits/uppercase; not saved), status. Use for 'Netflix ka password vault me save karo', 'mere saved passwords dikhao', 'vault me note save karo', 'strong password banao', 'vault se Instagram ka password nikalo', 'vault update karo'. Only show a password when the user asks for that entry; never repeat secrets unnecessarily. If two entries share a title, use the id from list.",
+                JSONObject()
+                    .put("action", prop("STRING", "add, get, list, search, update, delete, clear, generate or status, default list", listOf("add", "get", "list", "search", "update", "delete", "clear", "generate", "status")))
+                    .put("id", prop("STRING", "Entry id like v1a2b3c4d for get/update/delete (preferred when titles repeat)"))
+                    .put("title", prop("STRING", "Entry title/name. Required for add; lookup key for get/update/delete (with name alias). For update rename, use new_title."))
+                    .put("name", prop("STRING", "Alias for title for add/get/update/delete"))
+                    .put("type", prop("STRING", "Entry type for add/update, default login", listOf("login", "note", "card", "wifi", "api", "other")))
+                    .put("username", prop("STRING", "Username, email or login id for add/update"))
+                    .put("password", prop("STRING", "Password or secret value to store for add/update"))
+                    .put("url", prop("STRING", "Website or app URL for add/update"))
+                    .put("notes", prop("STRING", "Notes, recovery codes or extra details for add/update"))
+                    .put("tags", prop("STRING", "Comma-separated tags for add/update, e.g. work,finance,ott"))
+                    .put("query", prop("STRING", "Search text for action=search (matches title, username, url, notes, tags, id)"))
+                    .put("new_title", prop("STRING", "New title for action=update rename"))
+                    .put("clear_fields", prop("STRING", "Comma-separated fields to empty on update: username,password,url,notes,tags"))
+                    .put("length", prop("INTEGER", "Password length for action=generate, 6 to 64, default 16"))
+                    .put("symbols", prop("BOOLEAN", "Include symbols in generated password, default true"))
+                    .put("digits", prop("BOOLEAN", "Include digits in generated password, default true"))
+                    .put("uppercase", prop("BOOLEAN", "Include uppercase letters in generated password, default true"))
+                    .put("confirm", prop("BOOLEAN", "Must be true for action=clear to delete all vault entries"))
+                    .put("limit", prop("INTEGER", "Max entries to list (default 50, max 200) or search (default 20, max 100)"))
+            )
+        )
+        .put(
+            function(
                 "wait",
                 "Wait for some seconds before the next action. Useful after opening an app, tapping something or while a page loads, before reading the screen again.",
                 JSONObject().put("seconds", prop("INTEGER", "Seconds to wait, 1 to 30, default 3"))
@@ -965,15 +991,18 @@ object NovaTools {
         .put(
             function(
                 "expenses",
-                "Track the user's expenses from bank/UPI SMS plus their recurring subscriptions, and answer money questions. Expense actions: action=scan parses recent SMS into transactions, action=summary with period (today/week/month/year/all) shows spent, received, category breakdown, budget and subscription totals, action=list shows transactions, action=budget with amount sets monthly budget, action=clear deletes expense history. Subscription actions: action=sub_add with name, amount, cycle (weekly/monthly/quarterly/halfyearly/yearly), optional next_due (YYYY-MM-DD, day 1-31, today, tomorrow) and reminder_days adds or updates a subscription; action=sub_list lists subscriptions with monthly/yearly totals; action=sub_summary shows totals and overdue counts; action=sub_due with days (default 7) lists upcoming bills; action=sub_paid with id or name marks it paid and advances next_due; action=sub_remove removes it; action=sub_clear removes all subscriptions. Requires SMS read permission only for scan. Use for 'is mahine kitna kharch hua', 'expenses check karo', 'budget set karo', 'Netflix 649 monthly subscription add karo', 'mere subscriptions dikhao', 'kaun sa subscription due hai'.",
+                "Track the user's expenses from bank/UPI SMS, payment screenshots and their recurring subscriptions, and answer money questions. Expense actions: action=scan parses recent SMS into transactions; action=screenshot parses a UPI/payment receipt screenshot or pasted receipt text into a transaction (optional image path/content URI; if image is empty it uses the latest gallery screenshot and needs Photos/Media permission; optional text is receipt text and skips OCR; add=false only previews; duplicates are skipped; OCR needs a Gemini API key, or pass text to avoid OCR); action=summary with period (today/week/month/year/all) shows spent, received, category breakdown, budget and subscription totals, action=list shows transactions, action=budget with amount sets monthly budget, action=clear deletes expense history. Subscription actions: action=sub_add with name, amount, cycle (weekly/monthly/quarterly/halfyearly/yearly), optional next_due (YYYY-MM-DD, day 1-31, today, tomorrow) and reminder_days adds or updates a subscription; action=sub_list lists subscriptions with monthly/yearly totals; action=sub_summary shows totals and overdue counts; action=sub_due with days (default 7) lists upcoming bills; action=sub_paid with id or name marks it paid and advances next_due; action=sub_remove removes it; action=sub_clear removes all subscriptions. Requires SMS read permission only for scan; screenshot needs Photos/Media permission only when using the latest screenshot. Use for 'is payment screenshot se expense add karo', 'screenshot se kharcha add karo', 'UPI receipt parse karo', 'is mahine kitna kharch hua', 'expenses check karo', 'budget set karo', 'Netflix 649 monthly subscription add karo', 'mere subscriptions dikhao', 'kaun sa subscription due hai'.",
                 JSONObject()
-                    .put("action", prop("STRING", "scan, summary, list, budget, clear, sub_add, sub_list, sub_summary, sub_due, sub_paid, sub_remove or sub_clear, default summary", listOf("scan", "summary", "list", "budget", "clear", "sub_add", "sub_list", "sub_summary", "sub_due", "sub_paid", "sub_remove", "sub_clear")))
+                    .put("action", prop("STRING", "scan, screenshot, summary, list, budget, clear, sub_add, sub_list, sub_summary, sub_due, sub_paid, sub_remove or sub_clear, default summary", listOf("scan", "screenshot", "summary", "list", "budget", "clear", "sub_add", "sub_list", "sub_summary", "sub_due", "sub_paid", "sub_remove", "sub_clear")))
                     .put("period", prop("STRING", "today, week, month, year or all, default month", listOf("today", "week", "month", "year", "all")))
                     .put("amount", prop("NUMBER", "Monthly budget amount for action=budget, or subscription amount for action=sub_add"))
                     .put("type", prop("STRING", "Filter for list: debit or credit", listOf("debit", "credit")))
                     .put("category", prop("STRING", "Optional category filter for list"))
                     .put("limit", prop("INTEGER", "How many transactions for list (default 15, max 50) or subscriptions for sub_list (default 30)"))
                     .put("days", prop("INTEGER", "How many recent days of SMS to scan (default 45) or upcoming days for sub_due (default 7)"))
+                    .put("image", prop("STRING", "Payment screenshot image path or content URI for action=screenshot; if empty uses the latest gallery screenshot (needs Photos/Media permission)"))
+                    .put("text", prop("STRING", "Receipt text to parse for action=screenshot (skips OCR; no API key or media permission needed)"))
+                    .put("add", prop("BOOLEAN", "For action=screenshot: true (default) adds the parsed payment to expenses, false only previews"))
                     .put("name", prop("STRING", "Subscription name for sub_add, sub_paid or sub_remove, e.g. Netflix"))
                     .put("cycle", prop("STRING", "Billing cycle for sub_add: weekly, monthly, quarterly, halfyearly or yearly", listOf("weekly", "monthly", "quarterly", "halfyearly", "yearly")))
                     .put("next_due", prop("STRING", "Next due date for sub_add: YYYY-MM-DD, day 1-31, today or tomorrow"))
@@ -1373,7 +1402,7 @@ object ToolRunner {
         "pc_control", "smart_home", "memory_sync", "auto_reply", "birthdays",
         "habits", "doc_scan", "voice_guardian", "generate_image",
         "clipboard_ai", "macro_recorder", "file_manager", "pdf_image_toolkit",
-        "screenshot_ai", "share_inbox", "permission_audit", "phishing_scan",
+        "screenshot_ai", "share_inbox", "permission_audit", "phishing_scan", "secure_vault",
         "deep_research", "price_tracker", "page_monitor", "rss_digest",
         "summarize_link", "doc_chat"
     )
@@ -1538,6 +1567,10 @@ object ToolRunner {
             }
             "permission_audit", "phishing_scan" -> worker.execute {
                 val result = SecurityTools.command(appContext, name, args)
+                mainHandler.post { callback(result) }
+            }
+            "secure_vault" -> worker.execute {
+                val result = VaultTool.run(appContext, args)
                 mainHandler.post { callback(result) }
             }
             "termux_check" -> worker.execute {
@@ -1737,6 +1770,7 @@ object ToolRunner {
             "list_apps" -> AbilityTools.listApps(context)
             "permission_audit" -> fail("permission_audit must be called asynchronously")
             "phishing_scan" -> fail("phishing_scan must be called asynchronously")
+            "secure_vault" -> fail("secure_vault must be called asynchronously")
             "termux_job" -> TermuxTool.jobStatus(context, args)
             "termux_check" -> fail("termux_check must be called asynchronously")
             "termux_run" -> fail("termux_run must be called asynchronously")

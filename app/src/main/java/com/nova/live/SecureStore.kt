@@ -58,6 +58,13 @@ object SecureStore {
         null
     }
 
+    fun has(context: Context, name: String): Boolean = try {
+        val store = prefs(context)
+        store.contains(name + SUFFIX_CIPHER) || store.contains(name + SUFFIX_IV)
+    } catch (_: Throwable) {
+        false
+    }
+
     fun remove(context: Context, name: String) {
         prefs(context).edit()
             .remove(name + SUFFIX_CIPHER)
