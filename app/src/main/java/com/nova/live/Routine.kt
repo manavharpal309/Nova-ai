@@ -187,7 +187,7 @@ object Routine {
 
     private fun tool(ctx: Context, name: String, args: JSONObject): JSONObject =
         try {
-            NovaTools.execute(ctx, name, args)
+            ToolRunner.execute(ctx, name, args)
         } catch (t: Throwable) {
             fail("${t.javaClass.simpleName}: ${t.message ?: "failed"}")
         }
