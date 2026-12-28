@@ -267,7 +267,7 @@ object PdfImageToolkit {
         for (src in sources) inputError(ctx, src)?.let { return it }
         val doc = PdfDocument()
         var outPages = 0
-        try {
+        return try {
             for (src in sources) {
                 val pfd = openPfd(ctx, src) ?: return fail("PDF open nahi hui: $src")
                 pfd.use { descriptor ->

@@ -296,7 +296,7 @@ object FocusAutomation {
         }
         val msg = if (result.optBoolean("ok")) result.optString("result") else result.optString("error")
         try {
-            Proactive.notify(
+            NovaNotify.notify(
                 appCtx,
                 NOTIF_ID,
                 "Focus automation · ${item.optString("name", "Focus")}",
