@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    overflow: hidden;
+  }
+  canvas#stage { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<script src="three.min.js"></script>
+<script src="GLTFLoader.js"></script>
+<script src="hero3d_model.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var canvas = document.getElementById('stage');
+  var bridge = window.NovaHeroBridge || null;
+  var failed = false;
+  var readySent = false;
+
+  function reportFailed() {
+    if (failed) return;
+    failed = true;
+    try { if (bridge && bridge.failed) bridge.failed(); } catch (e) { }
+  }
+  function reportReady() {
+    if (readySent || failed) return;
+    readySent = true;
+    try { if (bridge && bridge.ready) bridge.ready(); } catch (e) { }
+  }
+  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+  var T = window.THREE;
+  if (!T || !window.NOVA_AVATAR_B64) { reportFailed(); return; }
+
+  var renderer = null;
+  try {
+    renderer = new T.WebGLRenderer({
+      canvas: canvas,
+      alpha: true,
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
+  } catch (e) { renderer = null; }
+  if (!renderer || !renderer.getContext()) { reportFailed(); return; }
+
+  if (T.sRGBEncoding !== undefined) renderer.outputEncoding = T.sRGBEncoding;
+
+  var PAL_NOVA = [0x2fd8ff, 0x2b6bff, 0x8a5bff, 0xff6fc8];
+  var PAL_PRO = [0x59d8ff, 0x7fb3ff, 0xc7e6ff, 0x4f8cff];
+  var PAL_ROGUE = [0xff4f74, 0xff7a45, 0x9a5bff, 0xff3d9a];
+  var PAL = PAL_NOVA;
+  var persona = 'nova';
+  var tmpA = new T.Color();
+  var tmpB = new T.Color();
+  var stateColor = new T.Color(0x2fd8ff);
+  var errorColor = new T.Color(0xff4f74);
+
+  function cycleColor(target, t) {
+    t = ((t % 1) + 1) % 1;
+    var x = t * PAL.length;
+    var i = Math.floor(x) % PAL.length;
+    var f = x - Math.floor(x);
+    tmpA.setHex(PAL[i]);
+    tmpB.setHex(PAL[(i + 1) % PAL.length]);
+    target.setRGB(
+      tmpA.r + (tmpB.r - tmpA.r) * f,
+      tmpA.g + (tmpB.g - tmpA.g) * f,
+      tmpA.b + (tmpB.b - tmpA.b) * f
+    );
+    return target;
+  }
+
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setClearColor(0x000000, 0);
+
+  var scene = new T.Scene();
+  var camera = new T.PerspectiveCamera(34, 1, 0.1, 80);
+  camera.position.set(0, 0.12, 8.7);
+  camera.lookAt(0, -0.05, 0);
+
+  /* ---------- soft glowing textures ---------- */
+  function radialTex(stops) {
+    var c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    var g = c.getContext('2d');
+    var gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    for (var i = 0; i < stops.length; i++) gr.addColorStop(stops[i][0], stops[i][1]);
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 256, 256);
+    var tex = new T.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
+  }
+  var haloTex = radialTex([
+    [0, 'rgba(255,255,255,1)'],
+    [0.28, 'rgba(255,255,255,0.62)'],
+    [0.62, 'rgba(255,255,255,0.16)'],
+    [1, 'rgba(255,255,255,0)']
+  ]);
+  var diskTex = radialTex([
+    [0, 'rgba(255,255,255,0.9)'],
+    [0.45, 'rgba(255,255,255,0.28)'],
+    [1, 'rgba(255,255,255,0)']
+  ]);
+
+  /* ---------- volumetric halo behind the hero ---------- */
+  var haloMat = new T.SpriteMaterial({
+    map: haloTex, color: 0x2f7bff, transparent: true, opacity: 0.6,
+    blending: T.AdditiveBlending, depthWrite: false
+  });
+  var halo = new T.Sprite(haloMat);
+  halo.scale.set(8.2, 8.2, 1);
+  halo.position.set(0, 0.1, -1.9);
+  scene.add(halo);
+
+  var coronaMat = new T.SpriteMaterial({
+    map: haloTex, color: 0x45d6f5, transparent: true, opacity: 0.42,
+    blending: T.AdditiveBlending, depthWrite: false
+  });
+  var corona = new T.Sprite(coronaMat);
+  corona.scale.set(4.6, 4.6, 1);
+  corona.position.set(0, 0.35, -1.3);
+  scene.add(corona);
+
+  /* ---------- 3D floor: perspective grid + glow pool ---------- */
+  var groundMat = new T.MeshBasicMaterial({
+    map: diskTex, color: 0x2a6bff, transparent: true, opacity: 0.55,
+    blending: T.AdditiveBlending, depthWrite: false
+  });
+  var ground = new T.Mesh(new T.PlaneGeometry(10, 10), groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(0, -2.46, -0.4);
+  scene.add(ground);
+
+  var grid = new T.GridHelper(18, 36, 0x45d6f5, 0x6a55ff);
+  grid.position.y = -2.46;
+  if (grid.material) {
+    grid.material.transparent = true;
+    grid.material.opacity = 0.24;
+    grid.material.depthWrite = false;
+    grid.material.blending = T.AdditiveBlending;
+  }
+  scene.add(grid);
+
+  /* ---------- big HUD portal rings facing camera ---------- */
+  function flatRing(radius, tube, color, opacity, z) {
+    var mat = new T.MeshBasicMaterial({
+      color: color, transparent: true, opacity: opacity,
+      blending: T.AdditiveBlending, depthWrite: false
+    });
+    var mesh = new T.Mesh(new T.TorusGeometry(radius, tube, 6, 128), mat);
+    mesh.position.z = z;
+    scene.add(mesh);
+    return { mesh: mesh, mat: mat };
+  }
+  var portal1 = flatRing(2.62, 0.012, 0x45d6f5, 0.32, -1.5);
+  var portal2 = flatRing(3.02, 0.010, 0x8a5bff, 0.26, -1.7);
+  var portal3 = flatRing(2.15, 0.008, 0xff6fc8, 0.22, -1.2);
+
+  /* ---------- real 3D orbit rings around the avatar ---------- */
+  function makeOrbit(radius, tube, color, opacity, tiltX, tiltZ, arc, full) {
+    var group = new T.Group();
+    group.rotation.x = tiltX;
+    group.rotation.z = tiltZ;
+    group.position.y = -0.4;
+
+    var mat = new T.MeshBasicMaterial({
+      color: color, transparent: true, opacity: opacity,
+      blending: T.AdditiveBlending, depthWrite: false
+    });
+    var torus = new T.Mesh(new T.TorusGeometry(radius, tube, 8, 128, arc), mat);
+    group.add(torus);
+
+    var nodeMat = new T.SpriteMaterial({
+      map: haloTex, color: color, transparent: true, opacity: Math.min(1, opacity + 0.1),
+      blending: T.AdditiveBlending, depthWrite: false
+    });
+    var holder = new T.Group();
+    var node = new T.Sprite(nodeMat);
+    node.scale.set(0.36, 0.36, 1);
+    node.position.x = radius;
+    holder.add(node);
+    group.add(holder);
+
+    var node2Mat = nodeMat.clone();
+    node2Mat.opacity = Math.min(1, opacity * 0.7);
+    var holder2 = new T.Group();
+    var node2 = new T.Sprite(node2Mat);
+    node2.scale.set(0.2, 0.2, 1);
+    node2.position.x = radius;
+    holder2.add(node2);
+    group.add(holder2);
+
+    scene.add(group);
+    return {
+      group: group, holder: holder, holder2: holder2, mat: mat,
+      nodeMat: nodeMat, node2Mat: node2Mat, arc: arc, full: !!full,
+      baseZ: tiltZ, phase: radius * 1.7
+    };
+  }
+  var orbits = [
+    makeOrbit(2.08, 0.030, 0x4fdcff, 0.85, 1.22, 0.55, Math.PI * 2, true),
+    makeOrbit(2.50, 0.020, 0x9a6bff, 0.66, 1.35, -0.45, Math.PI * 1.5, false),
+    makeOrbit(1.78, 0.014, 0xff7ecb, 0.55, 1.02, 0.25, Math.PI * 0.85, false)
+  ];
+
+  /* ---------- floating 3D glass crystals ---------- */
+  var shardGeos = [
+    new T.OctahedronGeometry(0.15, 0),
+    new T.IcosahedronGeometry(0.13, 0),
+    new T.OctahedronGeometry(0.11, 0),
+    new T.TetrahedronGeometry(0.16, 0)
+  ];
+  var shards = [];
+  for (var si = 0; si < 8; si++) {
+    var sgeo = shardGeos[si % shardGeos.length];
+    var scol = PAL[si % PAL.length];
+    var smat = new T.MeshBasicMaterial({
+      color: scol, transparent: true, opacity: 0.30,
+      blending: T.AdditiveBlending, depthWrite: false
+    });
+    var smesh = new T.Mesh(sgeo, smat);
+    var sedgeMat = new T.LineBasicMaterial({
+      color: scol, transparent: true, opacity: 0.82,
+      blending: T.AdditiveBlending, depthWrite: false
+    });
+    var sedges = new T.LineSegments(new T.EdgesGeometry(sgeo), sedgeMat);
+    smesh.add(sedges);
+    scene.add(smesh);
+    shards.push({
+      mesh: smesh, mat: smat, edgeMat: sedgeMat,
+      radius: 1.85 + (si % 4) * 0.34,
+      angle: si * 0.9,
+      speed: (si % 2 === 0 ? 0.24 : -0.19) * (0.85 + si * 0.035),
+      y: -1.5 + (si % 5) * 0.62,
+      bob: 0.14 + (si % 3) * 0.05,
+      phase: si * 1.37,
+      spinX: 0.25 + (si % 3) * 0.18,
+      spinY: 0.35 + (si % 2) * 0.22,
+      zk: 0.58,
+      scale: 0.8 + (si % 3) * 0.22
+    });
+  }
+
+  /* ---------- 3D starfield ---------- */
+  var starCount = 150;
+  var spos = new Float32Array(starCount * 3);
+  var scols = new Float32Array(starCount * 3);
+  var scolTmp = new T.Color();
+  for (var pi = 0; pi < starCount; pi++) {
+    spos[pi * 3] = (Math.random() * 2 - 1) * 3.6;
+    spos[pi * 3 + 1] = (Math.random() * 2 - 1) * 3.2;
+    spos[pi * 3 + 2] = -3.2 + Math.random() * 5.2;
+    scolTmp.setHex(PAL[pi % PAL.length]);
+    var sf = 0.45 + Math.random() * 0.55;
+    scols[pi * 3] = scolTmp.r * sf;
+    scols[pi * 3 + 1] = scolTmp.g * sf;
+    scols[pi * 3 + 2] = scolTmp.b * sf;
+  }
+  var pGeo = new T.BufferGeometry();
+  pGeo.setAttribute('position', new T.BufferAttribute(spos, 3));
+  pGeo.setAttribute('color', new T.BufferAttribute(scols, 3));
+  var pMat = new T.PointsMaterial({
+    size: 0.052, vertexColors: true, transparent: true, opacity: 0.82,
+    blending: T.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+  });
+  var stars = new T.Points(pGeo, pMat);
+  scene.add(stars);
+
+  /* ---------- realistic 3D avatar (GLB) + procedural life ---------- */
+  var hero = new T.Group();
+  scene.add(hero);
+
+  scene.add(new T.HemisphereLight(0xbfd0ff, 0x2b1a4d, 0.60));
+  var keyLight = new T.DirectionalLight(0xfff3e6, 0.76);
+  keyLight.position.set(1.7, 2.8, 3.6);
+  scene.add(keyLight);
+  var fillLight = new T.DirectionalLight(0x66c8ff, 0.26);
+  fillLight.position.set(-2.8, 0.6, 2.4);
+  scene.add(fillLight);
+  var rimLight = new T.DirectionalLight(0x9a6bff, 0.60);
+  rimLight.position.set(-0.9, 2.3, -3.2);
+  scene.add(rimLight);
+  var warmRim = new T.DirectionalLight(0x45d6f5, 0.28);
+  warmRim.position.set(2.6, 0.8, -2.6);
+  scene.add(warmRim);
+
+  var AV_SCALE = 3.6, AV_BASE_Y = -3.85;
+  var avatarModel = null, avatarReady = false;
+  var bones = {}, boneRest = {}, boneAxes = {};
+  var BONE_NAMES = ['Head', 'Neck', 'Spine', 'Spine1', 'Spine2', 'Hips', 'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm', 'LeftHand', 'RightHand', 'LeftShoulder', 'RightShoulder'];
+  var morphSets = [];
+
+  var CH = ['jawOpen', 'mouthSmileLeft', 'mouthSmileRight', 'mouthFrownLeft', 'mouthFrownRight',
+    'mouthPucker', 'mouthFunnel', 'mouthPressLeft', 'mouthPressRight', 'mouthStretchLeft', 'mouthStretchRight',
+    'cheekSquintLeft', 'cheekSquintRight', 'browInnerUp', 'browDownLeft', 'browDownRight',
+    'browOuterUpLeft', 'browOuterUpRight', 'eyeBlinkLeft', 'eyeBlinkRight', 'eyeWideLeft', 'eyeWideRight',
+    'eyeSquintLeft', 'eyeSquintRight', 'eyeLookUpLeft', 'eyeLookUpRight', 'eyeLookDownLeft', 'eyeLookDownRight',
+    'eyeLookInLeft', 'eyeLookInRight', 'eyeLookOutLeft', 'eyeLookOutRight', 'noseSneerLeft', 'noseSneerRight',
+    'mouthUpperUpLeft', 'mouthUpperUpRight', 'mouthLowerDownLeft', 'mouthLowerDownRight'];
+  var VIS = ['viseme_aa', 'viseme_E', 'viseme_I', 'viseme_O', 'viseme_U',
+    'viseme_PP', 'viseme_FF', 'viseme_TH', 'viseme_DD', 'viseme_kk',
+    'viseme_CH', 'viseme_SS', 'viseme_nn', 'viseme_RR'];
+  var CI = {};
+  for (var ci = 0; ci < CH.length; ci++) CI[CH[ci]] = ci;
+  var curExpr = new Float32Array(CH.length);
+  var tgExpr = new Float32Array(CH.length);
+  var visCur = new Float32Array(VIS.length);
+  var visIdx = 0, visTimer = 0;
+  var speechAmp = 0;
+  var blinkAt = 1.8, blinkStart = 0, blinksLeft = 0, blinkVal = 0;
+  var gazeX = 0, gazeY = 0, gazeTX = 0, gazeTY = 0, gazeAt = 1.6;
+  var moodName = 'calm';
+  var waveStart = -1, waveDur = 0, waveNext = 0, waveEnv = 0, waveOsc = 0, wavePhase = 0;
+
+  function triggerBlink(nowMs) {
+    blinkStart = nowMs;
+    blinksLeft = 1;
+    blinkVal = 0;
+    blinkAt = 1e9;
+  }
+
+  function startWave(nowMs, durMs) {
+    if (waveStart >= 0 && nowMs - waveStart < waveDur) return;
+    waveStart = nowMs;
+    waveDur = durMs || 2400;
+    wavePhase = 0;
+  }
+
+  function updateWave(nowMs) {
+    if (waveStart < 0) { waveEnv = 0; waveOsc = 0; return; }
+    var el = nowMs - waveStart;
+    if (el >= waveDur) { waveStart = -1; waveEnv = 0; waveOsc = 0; return; }
+    var ein = el / 280;
+    if (ein > 1) ein = 1;
+    ein = ein * ein * (3 - 2 * ein);
+    var eout = (waveDur - el) / 380;
+    if (eout > 1) eout = 1;
+    eout = eout * eout * (3 - 2 * eout);
+    waveEnv = ein * eout;
+    var osc = (el - 260) / 300;
+    if (osc < 0) osc = 0; else if (osc > 1) osc = 1;
+    var oscOut = (waveDur - el - 260) / 300;
+    if (oscOut < 0) oscOut = 0; else if (oscOut > 1) oscOut = 1;
+    waveOsc = osc * oscOut;
+    wavePhase = ((el - 260) / 1000) * Math.PI * 2 * 2.35;
+  }
+
+  function poseRotateWorld(name, ax, ay, az, ang) {
+    var b = bones[name];
+    if (!b) return;
+    var pq = new T.Quaternion();
+    b.parent.getWorldQuaternion(pq);
+    var axis = new T.Vector3(ax, ay, az).normalize().applyQuaternion(pq.invert());
+    b.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(axis, ang));
+  }
+
+  function setupAvatar(gltf) {
+    var root = gltf.scene;
+    root.traverse(function (o) {
+      if (o.isMesh) {
+        o.frustumCulled = false;
+        var mn = (o.material && o.material.name) || '';
+        if (o.name === 'Wolf3D_Glasses' || mn === 'Wolf3D_Glasses') {
+          o.visible = false;
+          return;
+        }
+        if (o.morphTargetDictionary && o.morphTargetInfluences) morphSets.push(o);
+        var m = o.material;
+        if (m) {
+          if (mn === 'Wolf3D_Hair') { m.roughness = 0.5; m.metalness = 0.0; }
+          else if (mn === 'Wolf3D_Skin' || mn === 'Wolf3D_Body') {
+            if (m.roughness !== undefined) m.roughness = Math.min(0.72, m.roughness);
+          } else if (mn === 'Wolf3D_Eye') { m.roughness = 0.25; }
+          m.needsUpdate = true;
+        }
+      }
+      if (o.isBone && BONE_NAMES.indexOf(o.name) >= 0) bones[o.name] = o;
+    });
+
+    root.updateMatrixWorld(true);
+    poseRotateWorld('LeftArm', 0, 0, 1, -0.34);
+    poseRotateWorld('RightArm', 0, 0, 1, 0.34);
+    poseRotateWorld('LeftForeArm', 1, 0, 0, -0.20);
+    poseRotateWorld('RightForeArm', 1, 0, 0, -0.20);
+    root.updateMatrixWorld(true);
+
+    for (var i = 0; i < BONE_NAMES.length; i++) {
+      var n = BONE_NAMES[i], b = bones[n];
+      if (!b) continue;
+      boneRest[n] = b.quaternion.clone();
+      var pq = new T.Quaternion();
+      b.parent.getWorldQuaternion(pq);
+      var inv = pq.clone().invert();
+      boneAxes[n] = {
+        x: new T.Vector3(1, 0, 0).applyQuaternion(inv).normalize(),
+        y: new T.Vector3(0, 1, 0).applyQuaternion(inv).normalize(),
+        z: new T.Vector3(0, 0, 1).applyQuaternion(inv).normalize()
+      };
+    }
+
+    root.scale.setScalar(AV_SCALE);
+    root.position.set(0, AV_BASE_Y, 0);
+    hero.add(root);
+    avatarModel = root;
+    avatarReady = true;
+  }
+
+  var _bq = new T.Quaternion();
+  function applyBoneRot(name, rx, ry, rz) {
+    var b = bones[name];
+    if (!b) return;
+    b.quaternion.copy(boneRest[name]);
+    var ax = boneAxes[name];
+    if (rx) { _bq.setFromAxisAngle(ax.x, rx); b.quaternion.premultiply(_bq); }
+    if (ry) { _bq.setFromAxisAngle(ax.y, ry); b.quaternion.premultiply(_bq); }
+    if (rz) { _bq.setFromAxisAngle(ax.z, rz); b.quaternion.premultiply(_bq); }
+  }
+
+  function addT(name, v) {
+    var i = CI[name];
+    if (i !== undefined) tgExpr[i] += v;
+  }
+
+  function pushMorphs() {
+    for (var s = 0; s < morphSets.length; s++) {
+      var m = morphSets[s], d = m.morphTargetDictionary, inf = m.morphTargetInfluences;
+      if (!d || !inf) continue;
+      for (var i = 0; i < CH.length; i++) {
+        var k = d[CH[i]];
+        if (k !== undefined) inf[k] = curExpr[i];
+      }
+      for (var v = 0; v < VIS.length; v++) {
+        var kv = d[VIS[v]];
+        if (kv !== undefined) inf[kv] = visCur[v];
+      }
+    }
+  }
+
+  function lipSync(dt, amp) {
+    if (amp < 0.035) {
+      for (var i = 0; i < VIS.length; i++) visCur[i] += (0 - visCur[i]) * (1 - Math.exp(-dt * 16));
+      return;
+    }
+    visTimer -= dt;
+    if (visTimer <= 0) {
+      visTimer = 0.075 + Math.random() * 0.06;
+      var v = Math.random();
+      if (amp > 0.55) {
+        if (v < 0.72) visIdx = (Math.random() * 5) | 0;
+        else visIdx = 5 + ((Math.random() * 9) | 0);
+      } else if (amp > 0.22) {
+        if (v < 0.5) visIdx = (Math.random() * 5) | 0;
+        else visIdx = 5 + ((Math.random() * 9) | 0);
+      } else {
+        if (v < 0.25) visIdx = (Math.random() * 3) | 0;
+        else visIdx = 5 + ((Math.random() * 9) | 0);
+      }
+    }
+    for (var j = 0; j < VIS.length; j++) {
+      var target = (j === visIdx) ? (0.5 + 0.48 * Math.min(1, amp * 1.7)) : 0;
+      visCur[j] += (target - visCur[j]) * (1 - Math.exp(-dt * (target > visCur[j] ? 26 : 17)));
+    }
+    addT('jawOpen', clamp((amp - 0.02) * 0.70, 0, 0.74));
+  }
+
+  function moodTargets() {
+    switch (moodName) {
+      case 'happy':
+        addT('mouthSmileLeft', 0.36); addT('mouthSmileRight', 0.36);
+        addT('cheekSquintLeft', 0.24); addT('cheekSquintRight', 0.24);
+        addT('eyeSquintLeft', 0.1); addT('eyeSquintRight', 0.1);
+        break;
+      case 'playful':
+        addT('mouthSmileLeft', 0.32); addT('mouthSmileRight', 0.32);
+        addT('browOuterUpLeft', 0.18); addT('browOuterUpRight', 0.18);
+        addT('eyeSquintLeft', 0.08); addT('eyeSquintRight', 0.08);
+        break;
+      case 'excited':
+        addT('mouthSmileLeft', 0.40); addT('mouthSmileRight', 0.40);
+        addT('eyeWideLeft', 0.16); addT('eyeWideRight', 0.16);
+        addT('browInnerUp', 0.14); addT('browOuterUpLeft', 0.18); addT('browOuterUpRight', 0.18);
+        break;
+      case 'affectionate':
+        addT('mouthSmileLeft', 0.30); addT('mouthSmileRight', 0.30);
+        addT('cheekSquintLeft', 0.18); addT('cheekSquintRight', 0.18);
+        addT('browInnerUp', 0.10);
+        break;
+      case 'sad':
+        addT('mouthFrownLeft', 0.30); addT('mouthFrownRight', 0.30);
+        addT('browInnerUp', 0.32); addT('browDownLeft', 0.10); addT('browDownRight', 0.10);
+        break;
+      case 'hurt':
+        addT('mouthFrownLeft', 0.26); addT('mouthFrownRight', 0.26);
+        addT('browInnerUp', 0.38); addT('browDownLeft', 0.14); addT('browDownRight', 0.14);
+        addT('mouthPressLeft', 0.10); addT('mouthPressRight', 0.10);
+        break;
+      case 'angry':
+        addT('browDownLeft', 0.42); addT('browDownRight', 0.42);
+        addT('mouthPressLeft', 0.18); addT('mouthPressRight', 0.18);
+        addT('mouthFrownLeft', 0.14); addT('mouthFrownRight', 0.14);
+        addT('noseSneerLeft', 0.14); addT('noseSneerRight', 0.14);
+        break;
+      case 'worried':
+        addT('browInnerUp', 0.38);
+        addT('browOuterUpLeft', 0.12); addT('browOuterUpRight', 0.12);
+        addT('mouthFrownLeft', 0.12); addT('mouthFrownRight', 0.12);
+        addT('eyeWideLeft', 0.10); addT('eyeWideRight', 0.10);
+        break;
+      case 'tired':
+        addT('eyeBlinkLeft', 0.30); addT('eyeBlinkRight', 0.30);
+        addT('browInnerUp', 0.08);
+        addT('mouthFrownLeft', 0.06); addT('mouthFrownRight', 0.06);
+        break;
+      default:
+        addT('mouthSmileLeft', 0.14); addT('mouthSmileRight', 0.14);
+        addT('cheekSquintLeft', 0.06); addT('cheekSquintRight', 0.06);
+    }
+  }
+
+  function stateTargets() {
+    switch (state) {
+      case 'LISTENING':
+        addT('browInnerUp', 0.14);
+        addT('browOuterUpLeft', 0.08); addT('browOuterUpRight', 0.08);
+        addT('mouthSmileLeft', 0.12); addT('mouthSmileRight', 0.12);
+        break;
+      case 'THINKING':
+        addT('browInnerUp', 0.24);
+        addT('browDownLeft', 0.10); addT('browDownRight', 0.10);
+        addT('mouthPucker', 0.12);
+        break;
+      case 'SPEAKING':
+        addT('mouthSmileLeft', 0.12); addT('mouthSmileRight', 0.12);
+        addT('browInnerUp', 0.10);
+        addT('browOuterUpLeft', 0.07); addT('browOuterUpRight', 0.07);
+        addT('cheekSquintLeft', 0.08); addT('cheekSquintRight', 0.08);
+        break;
+      case 'ERROR':
+        addT('mouthFrownLeft', 0.24); addT('mouthFrownRight', 0.24);
+        addT('browDownLeft', 0.16); addT('browDownRight', 0.16);
+        addT('browInnerUp', 0.20);
+        break;
+      case 'CONNECTING':
+        addT('browInnerUp', 0.10);
+        break;
+      default:
+        break;
+    }
+  }
+
+  function avatarFace(dt, now, t) {
+    if (!avatarReady) return;
+    var i;
+    for (i = 0; i < CH.length; i++) tgExpr[i] = 0;
+    moodTargets();
+    stateTargets();
+    if (waveEnv > 0.01 && moodName !== 'angry' && moodName !== 'sad' && moodName !== 'hurt' && moodName !== 'tired') {
+      addT('mouthSmileLeft', 0.20 * waveEnv); addT('mouthSmileRight', 0.20 * waveEnv);
+      addT('cheekSquintLeft', 0.12 * waveEnv); addT('cheekSquintRight', 0.12 * waveEnv);
+      addT('eyeSquintLeft', 0.06 * waveEnv); addT('eyeSquintRight', 0.06 * waveEnv);
+    }
+    if (state === 'SPEAKING') lipSync(dt, speechAmp);
+    else lipSync(dt, 0);
+
+    if (now >= blinkAt) {
+      blinkStart = now;
+      blinksLeft = Math.random() < 0.16 ? 2 : 1;
+      blinkAt = 1e9;
+    }
+    if (blinkStart > 0) {
+      var bt = (now - blinkStart) / 115;
+      if (bt >= 1) {
+        blinksLeft--;
+        if (blinksLeft > 0) blinkStart = now;
+        else { blinkStart = 0; blinkAt = now + 1800 + Math.random() * 3400; blinkVal = 0; }
+      } else if (bt >= 0) {
+        blinkVal = Math.pow(Math.sin(Math.PI * bt), 0.75);
+      }
+    } else {
+      blinkVal = 0;
+    }
+    if (blinkVal > 0.001) {
+      addT('eyeBlinkLeft', blinkVal);
+      addT('eyeBlinkRight', blinkVal);
+    }
+
+    if (now >= gazeAt) {
+      gazeAt = now + 1500 + Math.random() * 2800;
+      if (Math.random() < 0.35) { gazeTX = 0; gazeTY = 0; }
+      else {
+        gazeTX = (Math.random() * 2 - 1) * 0.32;
+        gazeTY = (Math.random() * 2 - 1) * 0.2;
+      }
+    }
+    var gtx = gazeTX, gty = gazeTY;
+    if (state === 'THINKING') { gtx = -0.38; gty = 0.42; }
+    else if (state === 'LISTENING') { gtx *= 0.4; gty = gty * 0.3 + 0.02; }
+    else if (state === 'ERROR') { gtx = 0; gty = -0.35; }
+    var gk = 1 - Math.exp(-dt * 9);
+    gazeX += (gtx - gazeX) * gk;
+    gazeY += (gty - gazeY) * gk;
+    if (gazeX > 0.005) { addT('eyeLookOutLeft', gazeX); addT('eyeLookInRight', gazeX); }
+    else if (gazeX < -0.005) { addT('eyeLookInLeft', -gazeX); addT('eyeLookOutRight', -gazeX); }
+    if (gazeY > 0.005) { addT('eyeLookUpLeft', gazeY); addT('eyeLookUpRight', gazeY); }
+    else if (gazeY < -0.005) { addT('eyeLookDownLeft', -gazeY); addT('eyeLookDownRight', -gazeY); }
+
+    var kd = 1 - Math.exp(-dt * 12);
+    var kf = 1 - Math.exp(-dt * 22);
+    var jawI = CI.jawOpen;
+    for (i = 0; i < CH.length; i++) {
+      var tgt = tgExpr[i];
+      if (tgt > 1) tgt = 1;
+      curExpr[i] += (tgt - curExpr[i]) * (i === jawI ? kf : kd);
+      if (curExpr[i] < 0.0008) curExpr[i] = 0;
+    }
+    pushMorphs();
+  }
+
+  function avatarBody(dt, now, t, level) {
+    if (!avatarReady) return;
+    var amp = speechAmp;
+    var w = waveEnv;
+    var wosc = waveOsc;
+    var phase = wavePhase;
+    var br = Math.sin(t * 1.15);
+    var spk = state === 'SPEAKING' ? amp : 0;
+    var sgL = Math.sin(t * 2.7 + 0.4) * (0.05 + 0.12 * spk) * spk;
+    var sgR = Math.sin(t * 2.3) * (0.05 + 0.12 * spk) * spk;
+    applyBoneRot('Spine1', br * 0.011, 0, -0.035 * w);
+    applyBoneRot('Spine2', br * 0.008, 0, -0.028 * w);
+    applyBoneRot('Hips', 0, Math.sin(t * 0.33) * 0.02, Math.sin(t * 0.42) * 0.012 - 0.015 * w);
+    applyBoneRot('Spine', 0, tiltX * 0.06, tiltX * 0.02);
+
+    var open = level * 0.055 + tapBoost * 0.13;
+    if (state === 'SPEAKING') open += (0.025 + 0.05 * amp) * (0.6 + 0.4 * Math.sin(t * 2.3));
+    applyBoneRot('LeftArm', Math.sin(t * 1.15 + 0.5) * 0.014, 0, open + 0.05 * spk);
+    applyBoneRot('RightArm', Math.sin(t * 1.15 + 0.9) * 0.014, 0, -open - 0.05 * spk - 1.18 * w);
+    applyBoneRot('LeftForeArm', Math.sin(t * 0.9 + 0.2) * 0.01 - open * 0.5, 0, sgL);
+    applyBoneRot('RightForeArm', Math.sin(t * 0.9 + 0.6) * 0.01 - open * 0.5, 0, -1.12 * w + Math.sin(phase) * 0.34 * wosc - sgR);
+    applyBoneRot('RightShoulder', 0, 0, -0.16 * w);
+    applyBoneRot('RightHand', 0, 0, Math.sin(phase - 0.55) * 0.30 * wosc - 0.10 * w);
+
+    var hp = Math.sin(t * 0.28 + 0.7) * 0.020;
+    var hy = Math.sin(t * 0.36) * 0.036;
+    var hr = Math.sin(t * 0.22 + 1.3) * 0.018;
+    if (state === 'LISTENING') {
+      hr += 0.07 + Math.sin(t * 0.8) * 0.012;
+      hp += -0.01 + Math.sin(t * 1.1) * 0.012 + Math.sin(t * 2.4) * 0.014;
+    } else if (state === 'THINKING') {
+      hp += -0.075 + Math.sin(t * 0.9) * 0.01;
+      hy += 0.07;
+      hr += -0.045;
+    } else if (state === 'SPEAKING') {
+      hp += Math.sin(t * 2.9) * 0.018 * (0.35 + amp) + Math.sin(t * 0.9) * 0.012;
+      hy += Math.sin(t * 1.7) * 0.028 * (0.4 + amp);
+      hr += Math.sin(t * 2.1 + 0.6) * 0.022 * (0.3 + amp);
+    } else if (state === 'ERROR') {
+      hp += 0.09;
+      hr += 0.03;
+    } else if (moodName === 'sad' || moodName === 'hurt' || moodName === 'tired') {
+      hp += 0.05;
+    } else if (moodName === 'excited' || moodName === 'happy') {
+      hp += -0.015 + Math.sin(t * 1.4) * 0.008;
+    }
+    hy += tiltX * 0.30;
+    hp += tiltY * 0.13;
+    hr += tiltX * 0.05 + 0.075 * w;
+    hp -= 0.02 * w;
+    if (tapBoost > 0.01) {
+      hr += tapBoost * 0.055;
+      hp -= tapBoost * 0.03;
+    }
+    applyBoneRot('Neck', hp * 0.35, hy * 0.35, hr * 0.35);
+    applyBoneRot('Head', hp * 0.65, hy * 0.65, hr * 0.65);
+  }
+
+  function loadAvatar() {
+    try {
+      if (!T.GLTFLoader) { reportFailed(); return; }
+      var raw = window.NOVA_AVATAR_B64;
+      var bin = atob(raw);
+      window.NOVA_AVATAR_B64 = '';
+      var n = bin.length;
+      var bytes = new Uint8Array(n);
+      for (var i = 0; i < n; i++) bytes[i] = bin.charCodeAt(i);
+      bin = null;
+      new T.GLTFLoader().parse(bytes.buffer, '', function (gltf) {
+        try {
+          setupAvatar(gltf);
+        } catch (e) { reportFailed(); }
+      }, function () { reportFailed(); });
+    } catch (e) { reportFailed(); }
+  }
+  loadAvatar();
+
+  /* ---------- state / animation ---------- */
+  var state = 'IDLE';
+  var paused = false;
+  var tiltTX = 0, tiltTY = 0, tiltX = 0, tiltY = 0;
+  var mic = 0, voice = 0, level = 0, tapBoost = 0;
+  var anim = 0, speedCur = 1;
+  var lastPoll = 0;
+  var lastNow = performance.now();
+
+  function targetLevel() {
+    switch (state) {
+      case 'LISTENING': return mic;
+      case 'SPEAKING': return voice;
+      case 'THINKING': return 0.45;
+      case 'CONNECTING': return 0.3;
+      case 'ERROR': return 0.18;
+      default: return 0;
+    }
+  }
+  function targetSpeed() {
+    switch (state) {
+      case 'LISTENING': return 1.4;
+      case 'THINKING': return 2.1;
+      case 'SPEAKING': return 1.28;
+      case 'CONNECTING': return 1.15;
+      case 'ERROR': return 0.55;
+      default: return 1;
+    }
+  }
+  function stateCycle(t) {
+    switch (state) {
+      case 'LISTENING': return 0.02 + 0.04 * Math.sin(t * 1.2);
+      case 'THINKING': return 0.42 + 0.08 * Math.sin(t * 2.0);
+      case 'SPEAKING': return 0.92 + 0.12 * Math.sin(t * 2.4);
+      case 'CONNECTING': return 0.60 + 0.06 * Math.sin(t * 0.9);
+      case 'ERROR': return -1;
+      default: return t * 0.045;
+    }
+  }
+
+  function pollLevels(now) {
+    if (now - lastPoll < 90) return;
+    lastPoll = now;
+    try {
+      if (bridge && bridge.levels) {
+        var parts = String(bridge.levels()).split(',');
+        var m = parseFloat(parts[0]);
+        var v = parseFloat(parts[1]);
+        if (isFinite(m)) mic = clamp(m, 0, 1);
+        if (isFinite(v)) voice = clamp(v, 0, 1);
+      }
+    } catch (e) { }
+  }
+
+  function animate(dt, now) {
+    var k = 1 - Math.exp(-dt * 6.5);
+    tiltX += (tiltTX - tiltX) * k;
+    tiltY += (tiltTY - tiltY) * k;
+    level += (targetLevel() - level) * (1 - Math.exp(-dt * 6));
+    speedCur += (targetSpeed() - speedCur) * (1 - Math.exp(-dt * 3.5));
+    tapBoost *= Math.exp(-dt * 3.2);
+    anim += dt * speedCur;
+
+    if (avatarReady && waveNext === 0) waveNext = now + 1100;
+    updateWave(now);
+    if (waveStart < 0 && waveNext > 0 && now >= waveNext) {
+      if (state === 'IDLE' && moodName !== 'angry' && moodName !== 'sad' && moodName !== 'hurt' && moodName !== 'tired') {
+        startWave(now, 2400);
+        waveNext = now + 14000 + Math.random() * 12000;
+      } else {
+        waveNext = now + 2600;
+      }
+    }
+    var targetAmp = 0;
+    if (state === 'SPEAKING') targetAmp = voice > 0.04 ? voice : 0.24 + 0.12 * Math.abs(Math.sin(anim * 9.0));
+    speechAmp += (targetAmp - speechAmp) * (1 - Math.exp(-dt * (targetAmp > speechAmp ? 20 : 11)));
+
+    var t = anim;
+    var pulse = 0.5 + 0.5 * Math.sin(t * 1.6);
+
+    var cyc = stateCycle(t);
+    if (cyc < 0) stateColor.copy(errorColor);
+    else cycleColor(stateColor, cyc);
+
+    haloMat.color.copy(stateColor);
+    coronaMat.color.copy(stateColor);
+    groundMat.color.copy(stateColor);
+    portal1.mat.color.copy(stateColor);
+    portal2.mat.color.copy(stateColor);
+    fillLight.color.copy(stateColor);
+
+    if (avatarReady) {
+      hero.position.y = Math.sin(t * 1.15) * 0.045 + level * 0.045 + tapBoost * 0.04;
+      hero.rotation.y = Math.sin(t * 0.55) * 0.04 + tiltX * 0.20;
+      hero.rotation.x = -tiltY * 0.07;
+      hero.rotation.z = Math.sin(t * 0.4) * 0.006;
+      var sc = 1 + level * 0.012 + tapBoost * 0.008;
+      hero.scale.set(sc, sc, sc);
+      avatarBody(dt, now, t, level);
+      avatarFace(dt, now, t);
+    }
+
+    var hs = 8.2 * (1 + level * 0.07 + tapBoost * 0.12 + Math.sin(t * 1.4) * 0.012);
+    halo.scale.set(hs, hs, 1);
+    haloMat.opacity = 0.5 + 0.1 * pulse + level * 0.22 + tapBoost * 0.3;
+    coronaMat.opacity = 0.34 + 0.14 * Math.sin(t * 2.2) + level * 0.26 + tapBoost * 0.25;
+
+    groundMat.opacity = 0.42 + 0.14 * Math.sin(t * 1.3) + level * 0.22;
+    var gs = 1 + level * 0.12 + Math.sin(t * 1.2) * 0.02;
+    ground.scale.set(gs, gs, 1);
+    if (grid.material) {
+      grid.material.opacity = 0.2 + 0.07 * Math.sin(t * 0.9) + level * 0.14;
+    }
+
+    portal1.mesh.rotation.z = t * 0.12;
+    portal2.mesh.rotation.z = -t * 0.08;
+    portal3.mesh.rotation.z = t * 0.2;
+    portal1.mat.opacity = 0.24 + 0.1 * pulse + level * 0.12;
+    portal2.mat.opacity = 0.2 + 0.08 * pulse + level * 0.1;
+    portal3.mat.opacity = 0.18 + 0.08 * pulse + level * 0.1;
+
+    var os = 1 + level * 0.06 + 0.012 * Math.sin(t * 2.2) + tapBoost * 0.08;
+    for (var i = 0; i < orbits.length; i++) {
+      var o = orbits[i];
+      o.group.scale.set(os, os, os);
+      var spin = (i === 0 ? 1 : (i === 1 ? -1.35 : 1.7));
+      o.group.rotation.z = o.baseZ + t * 0.16 * spin;
+      var ang;
+      if (o.full) ang = t * (0.6 + i * 0.15) * spin + o.phase;
+      else ang = o.arc * 0.5 + Math.sin(t * (1.3 + i * 0.25) + o.phase) * o.arc * 0.44;
+      o.holder.rotation.z = ang;
+      o.holder2.rotation.z = ang - 0.16;
+      o.mat.opacity = (i === 0 ? 0.78 : (i === 1 ? 0.6 : 0.5)) + 0.1 * pulse + level * 0.16;
+      o.nodeMat.opacity = Math.min(1, 0.7 + level * 0.25 + tapBoost * 0.2);
+      o.node2Mat.opacity = Math.min(1, 0.45 + level * 0.2);
+    }
+
+    var expand = 1 + level * 0.24 + tapBoost * 0.1;
+    for (var j = 0; j < shards.length; j++) {
+      var sh = shards[j];
+      var a = sh.angle + t * sh.speed;
+      var rr = sh.radius * expand;
+      sh.mesh.position.x = Math.cos(a) * rr;
+      sh.mesh.position.z = Math.sin(a) * rr * sh.zk - 0.35;
+      sh.mesh.position.y = sh.y + Math.sin(t * 1.15 + sh.phase) * sh.bob + 0.18 * Math.sin(t * 0.6 + j);
+      sh.mesh.rotation.x = t * sh.spinX + sh.phase;
+      sh.mesh.rotation.y = t * sh.spinY;
+      sh.mesh.scale.setScalar(sh.scale * (1 + level * 0.15));
+      sh.mat.opacity = 0.24 + 0.12 * Math.sin(t * 1.7 + sh.phase) + level * 0.2 + tapBoost * 0.2;
+      sh.edgeMat.opacity = 0.62 + 0.2 * Math.sin(t * 1.3 + sh.phase) + level * 0.2;
+    }
+
+    stars.rotation.y = t * 0.025;
+    stars.rotation.x = Math.sin(t * 0.2) * 0.04;
+    pMat.opacity = 0.62 + 0.22 * Math.sin(t * 1.1);
+    pMat.size = 0.05 + 0.012 * Math.sin(t * 0.9) + level * 0.02;
+
+    camera.position.x = tiltX * 0.55 + Math.sin(t * 0.23) * 0.22;
+    camera.position.y = 0.12 - tiltY * 0.38 + Math.sin(t * 0.17) * 0.08;
+    camera.lookAt(0, -0.05, 0);
+  }
+
+  function resize() {
+    var w = window.innerWidth || canvas.clientWidth || 0;
+    var h = window.innerHeight || canvas.clientHeight || 0;
+    if (w < 2 || h < 2) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    var dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+    lastNow = now;
+    if (paused || failed) return;
+    try {
+      pollLevels(now);
+      animate(dt, now);
+      renderer.render(scene, camera);
+      if (avatarReady && !readySent) reportReady();
+    } catch (e) {
+      reportFailed();
+    }
+  }
+  lastNow = performance.now();
+  requestAnimationFrame(frame);
+
+  /* ---------- native bridge API ---------- */
+  window.novaSetState = function (s) {
+    state = String(s || 'IDLE').toUpperCase();
+  };
+  window.novaSetMood = function (m) {
+    var nm = String(m || 'calm').toLowerCase();
+    if (nm === moodName) return;
+    moodName = nm;
+    triggerBlink(performance.now());
+    if ((nm === 'happy' || nm === 'excited' || nm === 'playful' || nm === 'affectionate') && state === 'IDLE' && waveStart < 0) {
+      waveNext = Math.min(waveNext > 0 ? waveNext : 1e9, performance.now() + 500);
+    }
+  };
+  window.novaSetPersona = function (p) {
+    var np = String(p || 'nova').toLowerCase();
+    if (np !== 'pro' && np !== 'rogue') np = 'nova';
+    persona = np;
+    PAL = np === 'pro' ? PAL_PRO : (np === 'rogue' ? PAL_ROGUE : PAL_NOVA);
+  };
+  window.novaSetPaused = function (p) {
+    paused = !!p;
+    lastNow = performance.now();
+    if (!paused) {
+      waveNext = lastNow + 900;
+      if (waveStart >= 0) { waveStart = -1; waveEnv = 0; waveOsc = 0; }
+    }
+  };
+  window.novaTilt = function (dx, dy) {
+    tiltTX = clamp(Number(dx) || 0, -1, 1);
+    tiltTY = clamp(Number(dy) || 0, -1, 1);
+  };
+  window.novaTap = function () {
+    tapBoost = 1;
+    startWave(performance.now(), 2000);
+    triggerBlink(performance.now());
+  };
+  window.addEventListener('error', function () { reportFailed(); });
+  canvas.addEventListener('webglcontextlost', function (e) {
+    try { e.preventDefault(); } catch (err) { }
+    reportFailed();
+  });
+})();
+</script>
+</body>
+</html>

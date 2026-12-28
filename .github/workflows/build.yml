@@ -1,0 +1,111 @@
+name: Build Nova APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          (yes || true) | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" >/dev/null
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "KEYSTORE_BASE64 secret missing" >&2
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > nova-release.keystore
+          cat > keystore.properties <<EOF
+          storeFile=nova-release.keystore
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+
+      - name: Build release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Prepare APK
+        id: apk
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          VER=$(sed -n "s/^[[:space:]]*versionName[[:space:]]*['\"]\([^'\"]*\)['\"].*/\1/p" app/build.gradle | head -n1)
+          CODE=$(sed -n "s/^[[:space:]]*versionCode[[:space:]]*\([0-9][0-9]*\).*/\1/p" app/build.gradle | head -n1)
+          mkdir -p dist
+          cp "$APK" dist/Nova.apk
+          SHA=$(sha256sum dist/Nova.apk | awk '{print $1}')
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-${{ steps.apk.outputs.version }}
+          path: dist/Nova.apk
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.apk.outputs.version }}
+          name: Nova ${{ steps.apk.outputs.version }}
+          files: dist/Nova.apk
+          body: |
+            Nova ${{ steps.apk.outputs.version }} (versionCode ${{ steps.apk.outputs.code }})
+            SHA256: ${{ steps.apk.outputs.sha }}
+
+      - name: Update OTA feed
+        run: |
+          VER="${{ steps.apk.outputs.version }}"
+          CODE="${{ steps.apk.outputs.code }}"
+          SHA="${{ steps.apk.outputs.sha }}"
+          git fetch origin main
+          git checkout -B main origin/main
+          cat > update.json <<EOF
+          {
+            "versionCode": $CODE,
+            "versionName": "$VER",
+            "url": "https://github.com/manavharpal309/Nova-ai/releases/download/v$VER/Nova.apk",
+            "notes": "Nova $VER — GitHub Actions build",
+            "sha256": "$SHA"
+          }
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add update.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update OTA feed for v$VER"
+            git push origin main
+          fi

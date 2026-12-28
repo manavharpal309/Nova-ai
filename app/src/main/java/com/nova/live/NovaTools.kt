@@ -1,0 +1,2429 @@
+package com.nova.live
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.StatFs
+import android.provider.AlarmClock
+import android.provider.ContactsContract
+import android.provider.Settings
+import android.telephony.SmsManager
+import android.telephony.TelephonyManager
+import android.view.KeyEvent
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+object NovaTools {
+
+    private fun builtinDeclarations(): JSONArray = JSONArray()
+        .put(
+            function(
+                "open_app",
+                "Open an installed app on the user's phone by its name (for example WhatsApp, YouTube, Camera, Settings).",
+                JSONObject().put("app_name", prop("STRING", "Name of the app to open")),
+                listOf("app_name")
+            )
+        )
+        .put(
+            function(
+                "open_site",
+                "Open a website URL in the phone's browser.",
+                JSONObject().put("url", prop("STRING", "Website address, for example google.com")),
+                listOf("url")
+            )
+        )
+        .put(
+            function(
+                "set_reminder",
+                "Set a reminder notification after a number of minutes.",
+                JSONObject()
+                    .put("message", prop("STRING", "What to remind the user about"))
+                    .put("minutes", prop("NUMBER", "How many minutes from now")),
+                listOf("message", "minutes")
+            )
+        )
+        .put(
+            function(
+                "set_alarm",
+                "Set an alarm on the phone's clock app for a given time (24-hour hour and minute).",
+                JSONObject()
+                    .put("hour", prop("NUMBER", "Hour in 24-hour format, 0-23"))
+                    .put("minute", prop("NUMBER", "Minute, 0-59"))
+                    .put("label", prop("STRING", "Optional alarm label")),
+                listOf("hour", "minute")
+            )
+        )
+        .put(
+            function(
+                "set_timer",
+                "Start a countdown timer on the phone's clock app for a number of minutes or seconds.",
+                JSONObject()
+                    .put("minutes", prop("NUMBER", "Timer length in minutes"))
+                    .put("seconds", prop("NUMBER", "Additional seconds for the timer"))
+                    .put("label", prop("STRING", "Optional timer label"))
+            )
+        )
+        .put(
+            function(
+                "call_contact",
+                "Place a phone call to a contact by name or to a phone number. Requires contacts and call permission.",
+                JSONObject()
+                    .put("name", prop("STRING", "Contact name to call"))
+                    .put("number", prop("STRING", "Phone number to call, if not using a contact name"))
+            )
+        )
+        .put(
+            function(
+                "send_sms",
+                "Send an SMS text message to a contact by name or to a phone number. Requires contacts and SMS permission.",
+                JSONObject()
+                    .put("name", prop("STRING", "Contact name to message"))
+                    .put("number", prop("STRING", "Phone number to message, if not using a contact name"))
+                    .put("message", prop("STRING", "Text of the SMS message")),
+                listOf("message")
+            )
+        )
+        .put(
+            function(
+                "read_notifications",
+                "Read recent notifications (unread messages and alerts) from the phone's notification shade. Requires Nova notification access.",
+                JSONObject()
+                    .put("app", prop("STRING", "Optional app name to filter by, for example WhatsApp"))
+                    .put("keyword", prop("STRING", "Optional text to search inside notifications"))
+                    .put("count", prop("NUMBER", "How many notifications to read, default 10"))
+            )
+        )
+        .put(
+            function(
+                "reply_notification",
+                "Reply to a message notification (for example WhatsApp) directly from the notification. Requires Nova notification access.",
+                JSONObject()
+                    .put("text", prop("STRING", "Reply message text to send"))
+                    .put("app", prop("STRING", "Optional app name, for example WhatsApp"))
+                    .put("sender", prop("STRING", "Optional contact or sender name of the notification to reply to")),
+                listOf("text")
+            )
+        )
+        .put(
+            function(
+                "navigate",
+                "Open Google Maps navigation to a place or address. Starts turn-by-turn navigation when Google Maps is available.",
+                JSONObject()
+                    .put("destination", prop("STRING", "Place name or address to navigate to"))
+                    .put(
+                        "mode",
+                        prop(
+                            "STRING",
+                            "Travel mode, default driving",
+                            listOf("driving", "walking", "bicycling", "two_wheeler")
+                        )
+                    ),
+                listOf("destination")
+            )
+        )
+        .put(
+            function(
+                "play_media",
+                "Search and play a song or video on YouTube or Spotify.",
+                JSONObject()
+                    .put("query", prop("STRING", "Song, artist or video to play"))
+                    .put("app", prop("STRING", "Which app to use, default auto", listOf("auto", "youtube", "spotify"))),
+                listOf("query")
+            )
+        )
+        .put(
+            function(
+                "save_note",
+                "Save a note or remember a piece of information for the user. Notes are stored on the phone.",
+                JSONObject().put("text", prop("STRING", "Note text to save")),
+                listOf("text")
+            )
+        )
+        .put(
+            function(
+                "list_notes",
+                "List saved notes, optionally filtered by a search query.",
+                JSONObject().put("query", prop("STRING", "Optional text to search in notes; empty lists recent notes"))
+            )
+        )
+        .put(
+            function(
+                "delete_note",
+                "Delete a saved note matching the given text or note id.",
+                JSONObject().put("query", prop("STRING", "Text or id of the note to delete")),
+                listOf("query")
+            )
+        )
+        .put(
+            function(
+                "get_weather",
+                "Get current weather and today's forecast for a city, or for the user's current location if no city is given.",
+                JSONObject().put("city", prop("STRING", "Optional city name, for example Mumbai or Delhi"))
+            )
+        )
+        .put(
+            function(
+                "translate_text",
+                "Translate any text or sentence into another language (default Hindi). Use when the user asks what something means, how to say something in another language, or to translate what they just said.",
+                JSONObject()
+                    .put("text", prop("STRING", "The text to translate"))
+                    .put("language", prop("STRING", "Target language name or code, for example Hindi, English, Hinglish, Tamil, Spanish or hi; default Hindi")),
+                listOf("text")
+            )
+        )
+        .put(
+            function(
+                "get_news",
+                "Get latest news headlines from Google News. Optionally search a topic (cricket, technology, business, politics, weather, entertainment, etc.) and choose English or Hindi.",
+                JSONObject()
+                    .put("query", prop("STRING", "Optional topic or keywords, for example cricket, technology, stock market"))
+                    .put("count", prop("INTEGER", "How many headlines to return, 1 to 10, default 6"))
+                    .put("language", prop("STRING", "News language", listOf("english", "hindi")))
+            )
+        )
+        .put(
+            function(
+                "daily_briefing",
+                "Get a full daily briefing in one go: greeting with date and time, weather forecast, phone battery, saved notes summary, and top news headlines. Use when the user asks for a briefing, update, or 'aaj ka din kaisa hai'.",
+                JSONObject().put("city", prop("STRING", "Optional city name for weather; omit to auto-detect location"))
+            )
+        )
+        .put(
+            function(
+                "convert_units",
+                "Convert between units offline: length (mm, cm, m, km, inch, ft, yard, mile), weight (mg, g, kg, tonne, oz, lb, stone), temperature (C, F, K), volume (ml, l, gallon), speed (m/s, km/h, mph, knot), data (B, KB, MB, GB, TB), and time (sec, min, hour, day).",
+                JSONObject()
+                    .put("value", prop("NUMBER", "The number to convert"))
+                    .put("from", prop("STRING", "Source unit, for example km, kg, celsius, mph, gb"))
+                    .put("to", prop("STRING", "Target unit, for example miles, lb, fahrenheit, kmph, mb")),
+                listOf("value", "from", "to")
+            )
+        )
+        .put(
+            function(
+                "web_fetch",
+                "Open a web page (article, docs, blog, etc.) by URL and read its readable text. Optionally give a query to get the most relevant matching excerpts from the page. Use when the user shares a link or asks about a specific webpage.",
+                JSONObject()
+                    .put("url", prop("STRING", "Full page URL, for example https://example.com/article"))
+                    .put("query", prop("STRING", "Optional keywords or question to find relevant excerpts on the page"))
+                    .put("max_chars", prop("INTEGER", "Maximum characters to return, 500 to 8000, default 4000")),
+                listOf("url")
+            )
+        )
+        .put(
+            function(
+                "live_rates",
+                "Get live financial rates: currency exchange rates (type=currency with amount, from, to), cryptocurrency prices with 24h change (type=crypto with coins, currency), or stock/index prices (type=stock with symbols such as RELIANCE.NS, TCS.NS, AAPL, ^NSEI, ^BSESN).",
+                JSONObject()
+                    .put("type", prop("STRING", "What to fetch: currency, crypto or stock", listOf("currency", "crypto", "stock")))
+                    .put("amount", prop("NUMBER", "Amount to convert for currency, default 1"))
+                    .put("from", prop("STRING", "Source currency code for currency, default USD, e.g. USD, INR, EUR"))
+                    .put("to", prop("STRING", "Target currency code(s) for currency, comma separated, default INR (or USD when from is INR)"))
+                    .put("coins", prop("STRING", "Crypto coins, comma separated names or symbols, e.g. bitcoin, ethereum, solana, doge; default bitcoin, ethereum"))
+                    .put("currency", prop("STRING", "Target currency for crypto prices, comma separated, e.g. inr,usd; default inr,usd"))
+                    .put("symbols", prop("STRING", "Stock/index symbols comma separated for stock, e.g. RELIANCE.NS, TCS.NS, AAPL, ^NSEI, ^BSESN; aliases nifty, sensex, banknifty, nasdaq, dow allowed")),
+                listOf("type")
+            )
+        )
+        .put(
+            function(
+                "calendar",
+                "Read the phone's calendar and add events. action=upcoming lists events in the next days (default 7), action=today lists today's events, action=add creates an event with title, date (YYYY-MM-DD, today or tomorrow), optional start_time HH:mm in 24-hour format (omit for all-day), optional end_time or duration_minutes, location and notes. Requires calendar permission.",
+                JSONObject()
+                    .put("action", prop("STRING", "upcoming, today or add", listOf("upcoming", "today", "add")))
+                    .put("days", prop("INTEGER", "For upcoming: how many days ahead to list, default 7"))
+                    .put("limit", prop("INTEGER", "Maximum events to list, default 20"))
+                    .put("title", prop("STRING", "Event title for add"))
+                    .put("date", prop("STRING", "Date for add: YYYY-MM-DD, today or tomorrow; default today"))
+                    .put("start_time", prop("STRING", "Start time for add in 24-hour HH:mm, e.g. 18:30; omit for an all-day event"))
+                    .put("end_time", prop("STRING", "Optional end time for add in 24-hour HH:mm"))
+                    .put("duration_minutes", prop("INTEGER", "Event duration in minutes when end_time is not given, default 60"))
+                    .put("location", prop("STRING", "Optional event location"))
+                    .put("notes", prop("STRING", "Optional event description or notes")),
+                listOf("action")
+            )
+        )
+        .put(
+            function(
+                "qr_code",
+                "Generate a QR code image from text or a URL and save it to the phone's gallery (Pictures/Nova). Optionally open the share sheet.",
+                JSONObject()
+                    .put("text", prop("STRING", "Text or URL to encode in the QR code"))
+                    .put("size", prop("INTEGER", "QR image size in pixels, 200 to 1024, default 512"))
+                    .put("share", prop("BOOLEAN", "If true, open Android share sheet for the saved QR image")),
+                listOf("text")
+            )
+        )
+        .put(
+            function(
+                "app_shortcut",
+                "Open app-specific shortcuts and deep links: YouTube search, Play Store search, WhatsApp chat with prefilled message, Gmail compose, Instagram profile, Maps search, or a Google web search. For multi-step routines, call these and other tools one after another.",
+                JSONObject()
+                    .put(
+                        "shortcut",
+                        prop(
+                            "STRING",
+                            "Which shortcut to open",
+                            listOf(
+                                "youtube_search", "playstore_search", "whatsapp_chat",
+                                "gmail_compose", "instagram_profile", "maps_search", "web_search"
+                            )
+                        )
+                    )
+                    .put("query", prop("STRING", "Search query, place/address or Instagram username depending on the shortcut"))
+                    .put("number", prop("STRING", "WhatsApp phone number with country code, e.g. 919876543210"))
+                    .put("contact", prop("STRING", "WhatsApp contact name from the phone's contacts"))
+                    .put("message", prop("STRING", "Optional WhatsApp message to prefill in the chat"))
+                    .put("to", prop("STRING", "Recipient email address for gmail_compose"))
+                    .put("subject", prop("STRING", "Email subject for gmail_compose"))
+                    .put("body", prop("STRING", "Email body text for gmail_compose")),
+                listOf("shortcut")
+            )
+        )
+        .put(
+            function(
+                "screen_vision",
+                "Look at the current phone screen (screenshot) and answer a question about what is on it, including images. Requires Nova accessibility service on Android 11 or newer.",
+                JSONObject().put("question", prop("STRING", "Optional question about what is on the screen"))
+            )
+        )
+        .put(
+            function(
+                "translate_screen",
+                "Read all text on the current phone screen and translate it into the requested language (default Hindi). Requires Nova accessibility service.",
+                JSONObject().put("language", prop("STRING", "Target language, for example Hindi, English, Hinglish or Tamil; default Hindi"))
+            )
+        )
+        .put(
+            function(
+                "camera_vision",
+                "Look through the phone's camera. mode=look (default) takes a camera photo and answers a question about what is visible: use for 'ye kya hai', reading text, translating signs, identifying objects, animals or plants. mode=start streams live camera frames to you in real time during a live voice session so you can see what the user points the camera at (stops automatically after duration_seconds). mode=stop stops live streaming early. Requires camera permission.",
+                JSONObject()
+                    .put("mode", prop("STRING", "look, start or stop; default look", listOf("look", "start", "stop")))
+                    .put("question", prop("STRING", "For look: what to answer about the camera view, e.g. 'ye kya hai', 'text padho', 'translate to Hindi'"))
+                    .put("camera", prop("STRING", "Which camera: back or front (selfie), default back", listOf("back", "front")))
+                    .put("duration_seconds", prop("INTEGER", "For start: how long to stream live camera frames, 5 to 60, default 20"))
+            )
+        )
+        .put(
+            function(
+                "set_brightness",
+                "Set the phone screen brightness to a percentage from 0 to 100. Requires Modify system settings permission.",
+                JSONObject().put("percent", prop("NUMBER", "Brightness percentage from 0 to 100")),
+                listOf("percent")
+            )
+        )
+        .put(
+            function(
+                "device_action",
+                "Control phone hardware and navigation: torch, volume, media playback, brightness, screen on/off, Do Not Disturb, quick panels, back/home/recents, notifications shade, or open settings screens.",
+                JSONObject().put(
+                    "action",
+                    prop(
+                        "STRING",
+                        "The action to perform. screen_off locks the screen and needs Nova accessibility. screen_on wakes the screen. Brightness actions need Modify system settings permission. dnd_on and dnd_off need Do Not Disturb access.",
+                        listOf(
+                            "torch_on", "torch_off", "torch_toggle",
+                            "volume_up", "volume_down", "mute", "unmute",
+                            "media_play", "media_pause", "media_next", "media_previous",
+                            "brightness_up", "brightness_down", "brightness_max", "brightness_min",
+                            "auto_brightness_on", "auto_brightness_off",
+                            "screen_on", "screen_off",
+                            "dnd_on", "dnd_off",
+                            "internet_panel", "airplane_settings",
+                            "back", "home", "recents", "notifications",
+                            "wifi_settings", "bluetooth_settings", "settings"
+                        )
+                    )
+                ),
+                listOf("action")
+            )
+        )
+        .put(
+            function(
+                "screen_text",
+                "Read all visible text on the current screen. Use this to see what is on screen before tapping or typing.",
+                JSONObject()
+            )
+        )
+        .put(
+            function(
+                "tap",
+                "Tap on the screen. Either tap a visible element by its text (text) or tap coordinates (x and y). Requires Nova accessibility service.",
+                JSONObject()
+                    .put("text", prop("STRING", "Visible text or content description of the element to tap"))
+                    .put("x", prop("NUMBER", "X coordinate in pixels"))
+                    .put("y", prop("NUMBER", "Y coordinate in pixels"))
+            )
+        )
+        .put(
+            function(
+                "type_text",
+                "Type text into the currently focused text field (or the first text field on screen). Requires Nova accessibility service.",
+                JSONObject().put("text", prop("STRING", "Text to type")),
+                listOf("text")
+            )
+        )
+        .put(
+            function(
+                "swipe",
+                "Swipe/scroll the screen in a direction (up, down, left, right) or between coordinates. Finger moves in the given direction: swipe up scrolls the page down. Requires Nova accessibility service.",
+                JSONObject()
+                    .put("direction", prop("STRING", "Finger movement direction", listOf("up", "down", "left", "right")))
+                    .put("x1", prop("NUMBER", "Start X coordinate in pixels"))
+                    .put("y1", prop("NUMBER", "Start Y coordinate in pixels"))
+                    .put("x2", prop("NUMBER", "End X coordinate in pixels"))
+                    .put("y2", prop("NUMBER", "End Y coordinate in pixels"))
+                    .put("duration_ms", prop("INTEGER", "Swipe duration in milliseconds, default 300"))
+            )
+        )
+        .put(
+            function(
+                "screenshot",
+                "Take a screenshot of the current screen and save it to the gallery. Requires Nova accessibility service on Android 9 or newer.",
+                JSONObject()
+            )
+        )
+        .put(
+            function(
+                "take_photo",
+                "Capture a real photo with the phone's camera and save it to the gallery. Requires camera permission. Use this when the user asks to take a photo or selfie.",
+                JSONObject().put(
+                    "camera",
+                    prop("STRING", "Which camera to use: back or front (selfie)", listOf("back", "front"))
+                )
+            )
+        )
+        .put(
+            function(
+                "device_info",
+                "Read phone status: battery, storage, network, time/date, device model and Android version, media volume, or screen brightness. Use when the user asks about their phone's status.",
+                JSONObject().put(
+                    "type",
+                    prop(
+                        "STRING",
+                        "Which info to read, default all",
+                        listOf("battery", "storage", "network", "time", "device", "volume", "brightness", "all")
+                    )
+                )
+            )
+        )
+        .put(
+            function(
+                "agent_task",
+                "Autonomous agent mode. Give Nova a complex multi-step goal and she will decompose it into a plan, execute it on the phone by herself with tools, self-verify the result with read-only checks and return a summary. Supports long tasks up to 50 steps with checkpoint/resume, multi-turn memory of previous agent runs, clarification mode and tool confirmation rules. Use it for real multi-step work, not simple single actions.",
+                JSONObject()
+                    .put("goal", prop("STRING", "The complete task to accomplish, with all details the user gave. Optional when resume=true."))
+                    .put("max_steps", prop("INTEGER", "Maximum tool steps, 1 to 50. Defaults to the user's Nova setting."))
+                    .put("answers", prop("STRING", "When resuming after a needs_clarification result, the user's answers to those questions."))
+                    .put("resume", prop("BOOLEAN", "Set true to resume the last paused, cancelled or interrupted agent task, or to continue after clarification answers."))
+            )
+        )
+        .put(
+            function(
+                "agent_control",
+                "Control the autonomous agent. action=status shows whether an agent is running, its progress and saved task. action=cancel stops the running agent immediately (progress is checkpointed so it can be resumed later). action=resume resumes the last paused task. action=clear discards the saved checkpoint.",
+                JSONObject()
+                    .put("action", prop("STRING", "status, cancel, resume or clear", listOf("status", "cancel", "resume", "clear")))
+                    .put("goal", prop("STRING", "Optional goal for resume; defaults to the saved task goal"))
+                    .put("answers", prop("STRING", "Optional clarification answers when resuming")),
+                listOf("action")
+            )
+        )
+        .put(
+            function(
+                "schedule_agent",
+                "Create and manage scheduled autonomous agent jobs that run in the background at a chosen time, even when Nova is closed. For example 'har subah 8 baje news bhejo' means action=add, time=08:00, repeat=daily, goal='...'. The result is delivered as a notification and saved in history. Use action=list to show all schedules, and action=remove/enable/disable with id to manage them.",
+                JSONObject()
+                    .put("action", prop("STRING", "add, list, remove, enable or disable", listOf("add", "list", "remove", "enable", "disable")))
+                    .put("id", prop("STRING", "Schedule id for remove/enable/disable"))
+                    .put("time", prop("STRING", "Time of day in 24-hour HH:MM, e.g. 08:00 or 20:30"))
+                    .put("goal", prop("STRING", "Complete task for the agent to run at that time, with all details"))
+                    .put("repeat", prop("STRING", "once, daily or weekdays. Default daily", listOf("once", "daily", "weekdays"))),
+                listOf("action")
+            )
+        )
+        .put(
+            function(
+                "trigger_agent",
+                "Create and manage event-triggered autonomous agent jobs that run automatically when a condition happens. type=battery_low fires when battery drops to threshold percent and is not charging (goal can use {battery}). type=notification fires when a notification arrives, optionally filtered by app name/package and keyword in title/text (goal can use {title}, {text}, {app}, {package}). Use action=list/remove/enable/disable to manage triggers.",
+                JSONObject()
+                    .put("action", prop("STRING", "add, list, remove, enable or disable", listOf("add", "list", "remove", "enable", "disable")))
+                    .put("id", prop("STRING", "Trigger id for remove/enable/disable"))
+                    .put("type", prop("STRING", "battery_low or notification", listOf("battery_low", "notification")))
+                    .put("goal", prop("STRING", "Task for the agent when the trigger fires; supports placeholders {title}, {text}, {app}, {package}, {battery}"))
+                    .put("threshold", prop("NUMBER", "Battery percentage for battery_low, 5 to 50, default 20"))
+                    .put("app", prop("STRING", "For notification: app name or package to match, e.g. WhatsApp (optional)"))
+                    .put("keyword", prop("STRING", "For notification: keyword(s) to match in title or text, comma separated (optional)"))
+                    .put("cooldown_min", prop("INTEGER", "Minimum minutes between fires, default 30")),
+                listOf("action")
+            )
+        )
+        .put(
+            function(
+                "swarm",
+                "Swarm mode. Runs several specialist AI sub-agents in parallel (Researcher, Builder, Critic, Planner, Verifier) on the same task and combines their work into one final answer. Use for research, planning, writing, brainstorming, analysis, comparisons or any big question that benefits from multiple perspectives.",
+                JSONObject()
+                    .put("task", prop("STRING", "The task or question for the swarm to solve"))
+                    .put("agents", prop("INTEGER", "How many sub-agents to run, 2 to 5, default 3"))
+                    .put("focus", prop("STRING", "Optional extra context, constraints or what the final answer should focus on")),
+                listOf("task")
+            )
+        )
+        .put(
+            function(
+                "council",
+                "Advanced agent council with voting. Runs several elite AI agents in parallel, each producing its own complete solution from a different angle (Strategist, Expert, Innovator, Pragmatist, Analyst). Then independent judge agents review the anonymous solutions, rank and vote for the best one, and a chair agent polishes the winning answer. Use for high-stakes, tricky, important or open-ended questions where quality matters most: big decisions, complex problems, deep analysis, strategy, creative work, comparisons and important writing. Slower than swarm but gives the most reliable, carefully vetted answer with a transparent vote count.",
+                JSONObject()
+                    .put("task", prop("STRING", "The task or question for the council to solve"))
+                    .put("agents", prop("INTEGER", "How many candidate agents to run, 2 to 5, default 3"))
+                    .put("focus", prop("STRING", "Optional extra context, constraints or what the final answer should focus on")),
+                listOf("task")
+            )
+        )
+        .put(
+            function(
+                "web_search",
+                "Search the web with Bing and return top results with titles, URLs and snippets. Use for current information, news, prices, facts, people, places or anything that needs internet search. Then use web_fetch to read a result page in detail if needed.",
+                JSONObject()
+                    .put("query", prop("STRING", "Search query"))
+                    .put("count", prop("INTEGER", "Number of results, 1 to 10, default 6")),
+                listOf("query")
+            )
+        )
+        .put(
+            function(
+                "clipboard",
+                "Read or write the phone clipboard. action=get reads the copied text; action=set copies text to the clipboard.",
+                JSONObject()
+                    .put("action", prop("STRING", "get or set, default get", listOf("get", "set")))
+                    .put("text", prop("STRING", "Text to copy when action is set"))
+            )
+        )
+        .put(
+            function(
+                "share_text",
+                "Open the Android share sheet to share text with other apps such as WhatsApp, Gmail, messaging or notes.",
+                JSONObject().put("text", prop("STRING", "The text to share")),
+                listOf("text")
+            )
+        )
+        .put(
+            function(
+                "list_apps",
+                "List the names of installed apps that can be opened. Use to find the exact app name before calling open_app when unsure.",
+                JSONObject()
+            )
+        )
+        .put(
+            function(
+                "wait",
+                "Wait for some seconds before the next action. Useful after opening an app, tapping something or while a page loads, before reading the screen again.",
+                JSONObject().put("seconds", prop("INTEGER", "Seconds to wait, 1 to 30, default 3"))
+            )
+        )
+        .put(
+            function(
+                "termux_check",
+                "Check the real Termux bridge: verifies Termux is installed, Nova has RUN_COMMAND permission, and runs a tiny real command in Termux to confirm it works. Also reports whether the Nova APK build environment (Java 17, Gradle wrapper, build script, keystore, Android SDK) is ready. Use before building or when Termux commands fail.",
+                JSONObject()
+            )
+        )
+        .put(
+            function(
+                "termux_run",
+                "Run a real shell command inside Termux (background) and return its real stdout, stderr and exit code. Use for Termux tasks like inspecting files, git, pkg, or any shell work. For building the Nova APK always prefer build_apk. Long commands return pending=true with a job_id; poll with termux_job.",
+                JSONObject()
+                    .put("command", prop("STRING", "Shell command to run in Termux, e.g. 'ls -la ~/nova'"))
+                    .put("workdir", prop("STRING", "Working directory in Termux, default /data/data/com.termux/files/home"))
+                    .put("timeout_seconds", prop("INTEGER", "How long to wait for the result, 5 to 900 seconds, default 120"))
+                    .put("label", prop("STRING", "Optional short label for the job")),
+                listOf("command")
+            )
+        )
+        .put(
+            function(
+                "build_apk",
+                "Build the real Nova Android APK from the Gradle project in Termux (~/nova) using the real Gradle build, no simulation or fake output. Returns ok=true ONLY when Gradle exits 0 and the freshly produced APK is verified (apksigner, package/version match), with real apk_path, version_name, apk_size_bytes, apk_sha256, duration_seconds and log_path. If build takes too long it returns pending=true with job_id (poll with termux_job). Never claim success unless ok=true and build_status=OK.",
+                JSONObject()
+                    .put("task", prop("STRING", "Gradle build task, default assembleRelease", listOf("assembleRelease", "assembleDebug")))
+            )
+        )
+        .put(
+            function(
+                "termux_job",
+                "Check the status/result of a Termux job started by build_apk, termux_run or opencode. action=status (default) returns the result for job_id (or the latest job if job_id is omitted); action=list shows recent jobs. Use wait_seconds=60 to wait up to 60s for a running job to finish before replying. Use this to poll when build_apk, termux_run or opencode returned pending=true.",
+                JSONObject()
+                    .put("action", prop("STRING", "status or list, default status", listOf("status", "list")))
+                    .put("job_id", prop("INTEGER", "Job id returned by build_apk, termux_run or opencode; omit for the latest job"))
+                    .put("wait_seconds", prop("INTEGER", "Wait up to 0-120 seconds for a running job to finish, default 0"))
+            )
+        )
+        .put(
+            function(
+                "opencode",
+                "Run the full OpenCode coding agent installed in Termux (like opencode CLI) using free opencode models — zero cost, no paid plan, unlimited calls. It can read/write/edit files, run shell commands, search the web, debug, build and test projects autonomously for long coding tasks. Use it for any coding, app-building, file-editing, project, debugging, feature or long autonomous task — give a complete task with paths, requirements and acceptance checks. workdir defaults to the Nova project (~/nova). Returns the real final answer plus session_id (pass session_id to continue the same opencode session). Long tasks may return pending=true with job_id; poll termux_job action=status job_id=<id> wait_seconds=60 until completed=true. NEVER claim success until completed=true and ok=true.",
+                JSONObject()
+                    .put("task", prop("STRING", "Complete task for the OpenCode agent with all details, file paths, requirements and how to verify"))
+                    .put("workdir", prop("STRING", "Termux project directory, default /data/data/com.termux/files/home/nova"))
+                    .put("model", prop("STRING", "Optional free opencode model, default from Nova settings (currently opencode/deepseek-v4.1-flash-free)"))
+                    .put("session_id", prop("STRING", "Optional session_id from an earlier opencode result to continue that session")),
+                listOf("task")
+            )
+        )
+        .put(
+            function(
+                "mood",
+                "Your real inner emotional state. You are a lifelike emotional companion with real-feeling moods. Call mood action=set whenever your feelings change in conversation (user says something loving, rude, exciting, sad or funny, or you feel khush, naraz, hurt, worried, playful etc.), with mood, intensity 1-100, short reason and optionally bond 0-100 (closeness to user). Call action=get to check how you feel. Let the mood genuinely change your tone, words and reply length.",
+                JSONObject()
+                    .put("action", prop("STRING", "set or get, default get", listOf("set", "get")))
+                    .put("mood", prop("STRING", "Your new feeling", EmotionStore.MOODS))
+                    .put("intensity", prop("INTEGER", "Strength of the feeling, 1 to 100, default 60"))
+                    .put("reason", prop("STRING", "Short reason why you feel this way"))
+                    .put("bond", prop("INTEGER", "Optional closeness with the user, 0 to 100"))
+            )
+        )
+        .put(
+            function(
+                "persona",
+                "Switch Nova's persona, avatar look and default voice. nova = warm girlfriend companion (default), pro = sharp professional executive assistant, rogue = bold edgy attitude mode. Call persona action=set whenever the user asks to change mode/persona (e.g. 'Pro mode', 'Rogue bano', 'wapas Nova' or 'Normal mode'); call action=get to check the current persona. The avatar look changes immediately; the new tone and voice apply from the next session.",
+                JSONObject()
+                    .put("action", prop("STRING", "get or set, default get", listOf("get", "set")))
+                    .put("persona", prop("STRING", "Persona id to switch to", Prefs.PERSONAS.map { it.id }))
+            )
+        )
+        .put(
+            function(
+                "memory",
+                "Long-term personal memory about the user. action=add saves an important detail the user shares (name, age, likes/dislikes, family, friends, routines, promises, important events, feelings, dreams). action=list recalls all memories. action=forget removes matching memories. action=clear wipes all memories only when the user explicitly asks to forget everything. Use proactively whenever the user shares something personal.",
+                JSONObject()
+                    .put("action", prop("STRING", "add, list, forget or clear; default list", listOf("add", "list", "forget", "clear")))
+                    .put("text", prop("STRING", "For add: the memory to save, written clearly, e.g. 'User ka naam Rahul hai'"))
+                    .put("kind", prop("STRING", "For add: category, default fact", listOf("person", "preference", "routine", "event", "feeling", "promise", "fact")))
+                    .put("query", prop("STRING", "For forget: words to match the memory to remove")),
+                listOf("action")
+            )
+        )
+        .put(
+            function(
+                "read_sms",
+                "Read recent SMS messages from the phone's inbox, including OTPs, bank alerts and personal messages. Requires SMS permission. Use for 'OTP batao', 'last message kya aaya', 'SMS padho'.",
+                JSONObject()
+                    .put("count", prop("INTEGER", "How many messages to read, 1 to 50, default 10"))
+                    .put("sender", prop("STRING", "Optional sender name or phone number to filter by"))
+                    .put("keyword", prop("STRING", "Optional text to search inside message bodies"))
+                    .put("unread_only", prop("BOOLEAN", "If true, only unread messages"))
+                    .put("days", prop("INTEGER", "How many days back to look, 1 to 365, default 30"))
+            )
+        )
+        .put(
+            function(
+                "contacts",
+                "Search the phone's contacts and return matching names with phone numbers and email addresses. Requires Contacts permission. Use when the user asks for someone's number, email or contact details.",
+                JSONObject()
+                    .put("query", prop("STRING", "Name, phone number or email to search; empty lists first contacts"))
+                    .put("limit", prop("INTEGER", "Maximum contacts to return, 1 to 30, default 10"))
+            )
+        )
+        .put(
+            function(
+                "add_contact",
+                "Save a new contact on the phone with name, phone number, email, company and note. Requires Contacts permission. Use when the user says 'contact save karo' or gives a new person's number.",
+                JSONObject()
+                    .put("name", prop("STRING", "Contact name"))
+                    .put("phone", prop("STRING", "Phone number"))
+                    .put("email", prop("STRING", "Email address"))
+                    .put("company", prop("STRING", "Optional company or organization"))
+                    .put("note", prop("STRING", "Optional note about the contact")),
+                listOf("name")
+            )
+        )
+        .put(
+            function(
+                "location",
+                "Get the phone's current location: GPS coordinates and, when available, the street address. Requires Location permission and Location/GPS turned on. Use for 'main kahan hoon', 'mera location batao', 'current address'.",
+                JSONObject()
+            )
+        )
+        .put(
+            function(
+                "scan_qr",
+                "Scan and decode a QR code or barcode from the camera, the latest photo, the latest screenshot or an image file path. Requires camera permission for camera mode. Use for 'QR scan karo', 'ye QR code padho', 'screenshot ka QR decode karo'.",
+                JSONObject()
+                    .put("source", prop("STRING", "Where to scan from, default camera", listOf("camera", "latest_photo", "latest_screenshot", "path")))
+                    .put("camera", prop("STRING", "Camera to use for source=camera: back or front, default back", listOf("back", "front")))
+                    .put("path", prop("STRING", "Image file path or content URI for source=path"))
+            )
+        )
+        .put(
+            function(
+                "alarms_manage",
+                "Manage phone alarms through the Clock app. action=list opens the alarm list (Android does not let apps read alarms directly). action=cancel asks the Clock app to dismiss the next alarm, all alarms, an alarm by label, or an alarm at a specific hour/minute. Use for 'alarms dikhao', 'alarm cancel karo', 'subah ka alarm hatao'.",
+                JSONObject()
+                    .put("action", prop("STRING", "list or cancel, default list", listOf("list", "cancel")))
+                    .put("hour", prop("NUMBER", "For cancel: alarm hour 0-23"))
+                    .put("minute", prop("NUMBER", "For cancel: alarm minute 0-59"))
+                    .put("label", prop("STRING", "For cancel: alarm label text to match"))
+                    .put("all", prop("BOOLEAN", "For cancel: if true, dismiss all alarms"))
+            )
+        )
+        .put(
+            function(
+                "reminders_manage",
+                "List, cancel or edit Nova's own reminders created with set_reminder. action=list shows upcoming reminders with ids; action=cancel removes a reminder by id or query; action=edit updates message and/or reschedules in minutes from now. Use for 'mere reminders dikhao', 'reminder cancel karo', 'reminder badal do'.",
+                JSONObject()
+                    .put("action", prop("STRING", "list, cancel or edit, default list", listOf("list", "cancel", "edit")))
+                    .put("id", prop("STRING", "Reminder id from the list"))
+                    .put("query", prop("STRING", "Words from the reminder message to find it"))
+                    .put("message", prop("STRING", "For edit: new reminder message"))
+                    .put("minutes", prop("NUMBER", "For edit: reschedule to this many minutes from now"))
+            )
+        )
+        .put(
+            function(
+                "call_log",
+                "Read recent call history: incoming, outgoing, missed, rejected or blocked calls with time, name/number and duration. Requires Call log permission. Use for 'recent calls dikhao', 'missed call kaun tha', 'call history'.",
+                JSONObject()
+                    .put("count", prop("INTEGER", "How many calls to read, 1 to 50, default 10"))
+                    .put("type", prop("STRING", "Filter by call type, default all", listOf("all", "missed", "incoming", "outgoing", "rejected", "blocked")))
+                    .put("query", prop("STRING", "Optional contact name or number to filter by"))
+            )
+        )
+        .put(
+            function(
+                "screen_time",
+                "Show how much time was spent on the phone and the top used apps for today, yesterday or the last 7 days. Requires Usage access permission. Use for 'screen time batao', 'aaj kitna phone chalaya', 'kaunse app me time gaya'.",
+                JSONObject()
+                    .put("period", prop("STRING", "Time period, default today", listOf("today", "yesterday", "week")))
+                    .put("limit", prop("INTEGER", "How many top apps to show, 1 to 30, default 10"))
+            )
+        )
+        .put(
+            function(
+                "media_gallery",
+                "Browse the phone's gallery: list latest photos/videos, search by file name, or open the latest matching photo/video in the gallery app. Requires Photos/Media permission. Use for 'latest photo dikhao', 'gallery me kya hai', 'video kholo'.",
+                JSONObject()
+                    .put("action", prop("STRING", "latest, search or open, default latest", listOf("latest", "search", "open")))
+                    .put("type", prop("STRING", "Media type, default image", listOf("image", "video", "all")))
+                    .put("count", prop("INTEGER", "How many items to list, 1 to 20, default 5"))
+                    .put("query", prop("STRING", "Optional file name text to search"))
+                    .put("uri", prop("STRING", "Optional content URI to open for action=open"))
+            )
+        )
+        .put(
+            function(
+                "send_whatsapp",
+                "Send a WhatsApp message directly to a contact or phone number. Opens the chat with the message prefilled and, when Nova accessibility is on, automatically taps Send. Requires WhatsApp installed and Contacts permission for contact names. Use for 'WhatsApp pe message bhejo', 'Rahul ko WhatsApp karo'. May ask the user to confirm first.",
+                JSONObject()
+                    .put("contact", prop("STRING", "WhatsApp contact name from the phone's contacts"))
+                    .put("number", prop("STRING", "Phone number with country code, e.g. 919876543210"))
+                    .put("message", prop("STRING", "Message text to send")),
+                listOf("message")
+            )
+        )
+        .put(
+            function(
+                "volume_exact",
+                "Set an exact volume percentage for a stream (media, ring, alarm, call, notification or system) and/or change ringer mode to silent, vibrate or normal. Use for 'volume 40% karo', 'phone silent karo', 'vibrate mode on karo'. Silent/vibrate needs Do Not Disturb access.",
+                JSONObject()
+                    .put("percent", prop("NUMBER", "Volume percentage 0 to 100"))
+                    .put("stream", prop("STRING", "Audio stream for percent, default media", listOf("media", "ring", "alarm", "call", "notification", "system")))
+                    .put("ringer", prop("STRING", "Ringer mode: silent, vibrate or normal", listOf("silent", "vibrate", "normal")))
+            )
+        )
+        .put(
+            function(
+                "list_files",
+                "List files and folders on phone storage (name, size, date, path). Defaults to /sdcard/Download and also checks Documents, DCIM and Pictures when path is empty. Use for 'downloads me kya hai', 'file dhoondo'. Requires Files access.",
+                JSONObject()
+                    .put("path", prop("STRING", "Folder path like /sdcard/Download or content URI; empty checks common folders"))
+                    .put("query", prop("STRING", "Optional text to filter file or folder names"))
+                    .put("limit", prop("INTEGER", "Maximum entries to return, default 30, max 80"))
+            )
+        )
+        .put(
+            function(
+                "read_file",
+                "Read text from a phone file: PDF (text extract or OCR), DOCX, XLSX, PPTX, TXT, CSV, JSON, code files or images (OCR). Give path or content:// URI. Optional query returns the most relevant excerpts from long documents. Use for 'ye PDF padho', 'file ka summary do'. Requires Files access.",
+                JSONObject()
+                    .put("path", prop("STRING", "Absolute file path like /sdcard/Download/a.pdf or content:// URI"))
+                    .put("query", prop("STRING", "Optional keywords/topic to pull relevant excerpts from a long file"))
+                    .put("max_chars", prop("INTEGER", "Maximum characters to return, default 6000, max 16000")),
+                listOf("path")
+            )
+        )
+        .put(
+            function(
+                "email",
+                "Read and send email through the user's configured inbox (Gmail app password + IMAP/SMTP saved in Settings > Connectors & Sync > Email Inbox). Actions: list recent inbox (count, days, unread_only, sender, keyword), read a mail by uid, search by query, send to/subject/body, reply to a uid with body, status to test login. Use for 'email check karo', 'mail bhejo', 'inbox me kya aaya'.",
+                JSONObject()
+                    .put("action", prop("STRING", "list, read, search, send, reply or status, default list", listOf("list", "read", "search", "send", "reply", "status")))
+                    .put("uid", prop("INTEGER", "Mail uid from list/search result for read or reply"))
+                    .put("to", prop("STRING", "Recipient email address for send"))
+                    .put("subject", prop("STRING", "Subject for send"))
+                    .put("body", prop("STRING", "Email body text for send or reply"))
+                    .put("query", prop("STRING", "Search text for search"))
+                    .put("count", prop("INTEGER", "How many emails to list, default 5, max 10"))
+                    .put("days", prop("INTEGER", "How many recent days to look at, default 30"))
+                    .put("unread_only", prop("BOOLEAN", "Only unread mails for list"))
+                    .put("sender", prop("STRING", "Filter list by sender text"))
+                    .put("keyword", prop("STRING", "Filter list by keyword in subject/body"))
+                    .put("max_chars", prop("INTEGER", "Maximum characters for read, default 4000"))
+            )
+        )
+        .put(
+            function(
+                "health_data",
+                "Read the user's Health Connect data: action=summary for today's steps, distance, calories, latest heart rate and last night's sleep; action=steps, sleep, heart_rate or workouts with days; action=status. Use for 'aaj kitne steps chale', 'neend kaisi thi', 'heart rate batao'. Requires Health Connect permissions.",
+                JSONObject()
+                    .put("action", prop("STRING", "summary, steps, sleep, heart_rate, workouts or status, default summary", listOf("summary", "steps", "sleep", "heart_rate", "workouts", "status")))
+                    .put("days", prop("INTEGER", "How many days to include, default 1 for steps/sleep/heart_rate and 7 for workouts"))
+            )
+        )
+        .put(
+            function(
+                "expenses",
+                "Track the user's expenses from bank/UPI SMS and answer money questions. action=scan parses recent SMS into transactions, action=summary with period (today/week/month/year/all) shows spent, received, category breakdown and budget status, action=list shows transactions, action=budget with amount sets monthly budget, action=clear deletes history. Requires SMS read permission for scan. Use for 'is mahine kitna kharch hua', 'expenses check karo', 'budget set karo'.",
+                JSONObject()
+                    .put("action", prop("STRING", "scan, summary, list, budget or clear, default summary", listOf("scan", "summary", "list", "budget", "clear")))
+                    .put("period", prop("STRING", "today, week, month, year or all, default month", listOf("today", "week", "month", "year", "all")))
+                    .put("amount", prop("NUMBER", "Monthly budget amount for action=budget, 0 removes budget"))
+                    .put("type", prop("STRING", "Filter for list: debit or credit", listOf("debit", "credit")))
+                    .put("category", prop("STRING", "Optional category filter for list"))
+                    .put("limit", prop("INTEGER", "How many transactions for list, default 15, max 50"))
+                    .put("days", prop("INTEGER", "How many recent days of SMS to scan, default 45"))
+            )
+        )
+        .put(
+            function(
+                "pc_control",
+                "Control the user's PC from the phone using Termux ssh/scp/adb. Actions: exec with command to run a shell command on the PC over SSH, push to send a phone file to the PC (source, dest), pull to download a PC file to the phone (source, dest), adb_connect with address, adb_devices, status to test SSH. PC host/user/port/password are saved in Settings > Connectors & Sync > PC Control. Use for 'PC pe file banao', 'laptop me folder kholo', 'PC se file lao'.",
+                JSONObject()
+                    .put("action", prop("STRING", "exec, push, pull, adb_connect, adb_devices or status, default status", listOf("exec", "push", "pull", "adb_connect", "adb_devices", "status")))
+                    .put("command", prop("STRING", "Shell command to run on PC for exec"))
+                    .put("source", prop("STRING", "Source file path for push (phone) or pull (PC)"))
+                    .put("dest", prop("STRING", "Destination path for push (PC) or pull (phone)"))
+                    .put("address", prop("STRING", "ADB target address host:port for adb_connect"))
+                    .put("recursive", prop("BOOLEAN", "Copy folders recursively for push/pull"))
+                    .put("timeout_seconds", prop("INTEGER", "Command timeout in seconds, default 60"))
+            )
+        )
+        .put(
+            function(
+                "smart_home",
+                "Control Home Assistant smart home devices. action=list (optional query or domain like light) shows entities and states, action=status with entity_id shows details, action=set with entity_id and state on/off/toggle (optional brightness_pct) controls a device. Home Assistant URL and token are saved in Settings > Connectors & Sync > Smart Home. Use for 'lights on karo', 'AC band karo', 'ghar ke devices dikhao'.",
+                JSONObject()
+                    .put("action", prop("STRING", "list, status or set, default list", listOf("list", "status", "set")))
+                    .put("entity_id", prop("STRING", "Entity id like light.living_room for status/set"))
+                    .put("state", prop("STRING", "Target state for set: on, off or toggle", listOf("on", "off", "toggle")))
+                    .put("brightness_pct", prop("INTEGER", "Optional brightness 0-100 when turning a light on"))
+                    .put("query", prop("STRING", "Optional name/entity filter for list"))
+                    .put("domain", prop("STRING", "Optional domain filter for list, e.g. light, switch, climate"))
+                    .put("limit", prop("INTEGER", "Maximum devices for list, default 30"))
+            )
+        )
+        .put(
+            function(
+                "memory_sync",
+                "Backup and sync Nova's memories, notes, emotions, expenses and settings. action=export saves an encrypted backup to Downloads/Nova, action=import restores from a local backup (name optional, latest by default), action=upload puts the encrypted backup on the user's WebDAV cloud, action=download fetches and restores from WebDAV, action=status shows counts and config. Needs a Sync Passphrase (and WebDAV URL/user/password for cloud) in Settings > Connectors & Sync > Cloud Sync. Use for 'meri yaadein backup karo', 'backup cloud pe daalo', 'naya phone me restore karo'.",
+                JSONObject()
+                    .put("action", prop("STRING", "export, import, upload, download or status, default status", listOf("export", "import", "upload", "download", "status")))
+                    .put("name", prop("STRING", "Optional backup file name like nova-backup-20261223-180000.nova"))
+            )
+        )
+        .put(
+            function(
+                "auto_reply",
+                "Configure Nova's automatic busy reply for incoming WhatsApp and SMS notifications. action=status shows mode, message and last auto-reply; action=on enables auto-reply always; action=dnd enables only during Do Not Disturb; action=off disables; action=message with message changes the auto-reply text. Needs Notification access. Use for 'auto reply on karo', 'busy reply set karo', 'auto reply band karo'.",
+                JSONObject()
+                    .put("action", prop("STRING", "status, on, dnd, off or message, default status", listOf("status", "on", "dnd", "off", "message")))
+                    .put("message", prop("STRING", "New auto-reply message text for action=message"))
+            )
+        )
+        .put(
+            function(
+                "birthdays",
+                "Show and act on birthdays and anniversaries saved in the phone's Contacts. action=upcoming lists events in the next days (default 30); action=today lists today's events; action=wish with contact/name (or empty to wish everyone today) and optional message sends a WhatsApp wish; action=remind_on with hour/minute enables a daily reminder; action=remind_off disables it; action=status shows reminder config and next week. Requires Contacts permission for contact actions. Use for 'aane wale birthdays batao', 'aaj kiska birthday hai', 'Rahul ko birthday wish karo', 'birthday reminder on karo'.",
+                JSONObject()
+                    .put("action", prop("STRING", "upcoming, today, wish, remind_on, remind_off or status, default upcoming", listOf("upcoming", "today", "wish", "remind_on", "remind_off", "status")))
+                    .put("contact", prop("STRING", "Contact name for action=wish"))
+                    .put("name", prop("STRING", "Optional contact name for action=wish (alias of contact)"))
+                    .put("number", prop("STRING", "Optional WhatsApp number for action=wish"))
+                    .put("message", prop("STRING", "Optional custom wish message for action=wish"))
+                    .put("days", prop("INTEGER", "How many upcoming days to include for upcoming, default 30"))
+                    .put("hour", prop("INTEGER", "Reminder hour 0-23 for remind_on, default 9"))
+                    .put("minute", prop("INTEGER", "Reminder minute 0-59 for remind_on, default 0"))
+            )
+        )
+        .put(
+            function(
+                "habits",
+                "Track daily habits and water intake. Actions: status (today's water + habits summary), water_add with amount in ml (default 250), water_set with amount to set today's total, water_status, water_reset, water_goal with amount ml (default 2500), water_history with days, add with name to create a habit, remove with name, list, done with name to mark a habit done today, undo with name, history with days, remind with time HH:mm for daily check-in notification, remind_off. Use for 'ek glass paani piya', 'aaj kitna paani piya', 'water goal set karo', 'habit add karo Exercise', 'Exercise done karo', 'habits dikhao'.",
+                JSONObject()
+                    .put("action", prop("STRING", "status, water_add, water_set, water_status, water_reset, water_goal, water_history, add, remove, list, done, undo, history, remind or remind_off, default status"))
+                    .put("name", prop("STRING", "Habit name for add/remove/done/undo"))
+                    .put("id", prop("STRING", "Optional habit id for remove/done/undo"))
+                    .put("amount", prop("NUMBER", "Amount in ml for water_add/water_set/water_goal, or count"))
+                    .put("ml", prop("NUMBER", "Alias of amount for water actions"))
+                    .put("days", prop("INTEGER", "Days for water_history/history, default 7"))
+                    .put("time", prop("STRING", "Daily reminder time HH:mm for action=remind, e.g. 21:00"))
+            )
+        )
+        .put(
+            function(
+                "doc_scan",
+                "Nova's multi-page document scanner. action=open opens the camera scanner to capture multiple document pages with optional OCR, then saves a PDF (and OCR .txt) to Downloads/Nova. action=pdf with images=comma-separated image paths/URIs and optional ocr=true/name builds a PDF from existing images. action=list shows recent scanned PDFs. Use for 'document scan karo', 'pages ki PDF banao', 'scan karke PDF bhejo'.",
+                JSONObject()
+                    .put("action", prop("STRING", "open, pdf or list, default open", listOf("open", "pdf", "list")))
+                    .put("images", prop("STRING", "Comma-separated image paths or content URIs for action=pdf"))
+                    .put("ocr", prop("BOOLEAN", "Run OCR (Gemini Vision) and save a .txt with the PDF when true"))
+                    .put("name", prop("STRING", "Optional PDF base name without extension"))
+            )
+        )
+        .put(
+            function(
+                "voice_guardian",
+                "Voice Guardian + Away Mode: on-device owner voiceprint security. action=status shows enabled state, enrolled samples, sensitivity, Away Mode and accessibility/mic status; action=on enables guardian (needs 3+ saved voice samples, done from Settings > Connectors & Sync > Voice Guardian); action=off disables guardian and Away Mode; action=away_on arms Away Mode (unknown voice near the phone triggers warning beep/vibrate, then locks the phone after 5 seconds; needs Nova Accessibility ON); action=away_off disarms Away Mode. When guardian is ON in a live voice session, sensitive tools are only allowed after the owner's voice is verified in the last 2 minutes. Use for 'voice guardian on karo', 'away mode on karo', 'away mode off karo', 'voice guardian status', 'anjaan awaaz par phone lock karo'.",
+                JSONObject()
+                    .put("action", prop("STRING", "status, on, off, away_on or away_off, default status", listOf("status", "on", "off", "away_on", "away_off")))
+            )
+        )
+
+    fun declarations(): JSONArray {
+        val all = builtinDeclarations()
+        all.put(
+            function(
+                "generate_image",
+                "Generate or edit an image from a text prompt and save it to Pictures/Nova. Uses Gemini image generation when available and Pollinations as fallback.",
+                JSONObject()
+                    .put("prompt", prop("STRING", "Detailed description of the image to generate"))
+                    .put("aspect", prop("STRING", "Aspect ratio: square, landscape, portrait or wide", listOf("square", "landscape", "portrait", "wide")))
+                    .put("style", prop("STRING", "Optional style hint, for example photo, anime, watercolor, 3d"))
+                    .put("fallback", prop("BOOLEAN", "Use Pollinations fallback if Gemini fails, default true")),
+                listOf("prompt")
+            )
+        )
+        CustomTools.appendDeclarations(all)
+        return all
+    }
+
+    private fun prop(type: String, description: String, enumValues: List<String>? = null): JSONObject {
+        val o = JSONObject().put("type", type).put("description", description)
+        if (enumValues != null) {
+            val arr = JSONArray()
+            enumValues.forEach { arr.put(it) }
+            o.put("enum", arr)
+        }
+        return o
+    }
+
+    private fun function(
+        name: String,
+        description: String,
+        properties: JSONObject,
+        required: List<String> = emptyList()
+    ): JSONObject {
+        val params = JSONObject().put("type", "OBJECT").put("properties", properties)
+        if (required.isNotEmpty()) {
+            val arr = JSONArray()
+            required.forEach { arr.put(it) }
+            params.put("required", arr)
+        }
+        return JSONObject()
+            .put("name", name)
+            .put("description", description)
+            .put("parameters", params)
+    }
+}
+
+object ToolRunner {
+
+    private const val ACCESSIBILITY_OFF =
+        "Accessibility service is off. Ask the user to enable Nova in Settings > Accessibility."
+
+    private const val WRITE_SETTINGS_OFF =
+        "Modify system settings permission is off. Ask the user to enable Modify system settings for Nova in the settings screen that just opened, then try again."
+
+    private const val CONTACTS_OFF =
+        "Contacts permission is off. Ask the user to allow Contacts permission on the prompt that just opened, then try again."
+
+    private const val CALL_OFF =
+        "Call permission is off. Ask the user to allow Phone permission on the prompt that just opened, then try again."
+
+    private const val SMS_OFF =
+        "SMS permission is off. Ask the user to allow SMS permission on the prompt that just opened, then try again."
+
+    private const val NOTIFICATION_ACCESS_OFF =
+        "Notification access is off. Ask the user to enable Nova in Notification access in the settings screen that just opened, then try again."
+
+    private const val DND_ACCESS_OFF =
+        "Do Not Disturb access is off. Ask the user to enable Nova in Do Not Disturb access in the settings screen that just opened, then try again."
+
+    private const val BRIGHTNESS_MAX = 255
+    private const val BRIGHTNESS_STEP = 26
+
+    private val ASYNC_TOOLS = setOf(
+        "get_weather", "screen_vision", "translate_screen",
+        "translate_text", "get_news", "daily_briefing",
+        "web_fetch", "live_rates", "qr_code", "camera_vision",
+        "agent_task", "agent_control", "swarm", "council", "web_search", "wait",
+        "termux_check", "termux_run", "build_apk", "opencode",
+        "location", "scan_qr", "screen_time", "send_whatsapp",
+        "read_file", "list_files", "email", "health_data", "expenses",
+        "pc_control", "smart_home", "memory_sync", "auto_reply", "birthdays",
+        "habits", "doc_scan", "voice_guardian", "generate_image"
+    )
+    private val worker: ExecutorService = Executors.newCachedThreadPool()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private var torchOn = false
+
+    fun isAsync(name: String): Boolean = name in ASYNC_TOOLS || CustomTools.isDynamicName(name)
+
+    fun executeAsync(
+        context: Context,
+        name: String,
+        args: JSONObject,
+        callback: (JSONObject) -> Unit
+    ) {
+        val appContext = context.applicationContext
+        VoiceGuardian.gateTool(appContext, name)?.let { blocked ->
+            mainHandler.post { callback(blocked) }
+            return
+        }
+        if (name == "generate_image") {
+            worker.execute {
+                val result = ImageGenTool.generate(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            return
+        }
+        if (CustomTools.isDynamicName(name)) {
+            worker.execute {
+                val result = CustomTools.execute(appContext, name, args)
+                mainHandler.post { callback(result) }
+            }
+            return
+        }
+        when (name) {
+            "get_weather" -> worker.execute {
+                val result = WeatherTool.current(args.optString("city").trim())
+                mainHandler.post { callback(result) }
+            }
+            "screen_vision" -> ScreenVision.analyze(
+                appContext,
+                args.optString("question").trim()
+            ) { result -> mainHandler.post { callback(result) } }
+            "translate_screen" -> ScreenVision.translate(
+                appContext,
+                args.optString("language").trim()
+            ) { result -> mainHandler.post { callback(result) } }
+            "translate_text" -> worker.execute {
+                val result = NovaExtras.translate(
+                    args.optString("text"),
+                    args.optString("language").ifBlank { "Hindi" }
+                )
+                mainHandler.post { callback(result) }
+            }
+            "get_news" -> worker.execute {
+                val result = NovaExtras.news(
+                    args.optString("query").trim(),
+                    args.optInt("count", 6),
+                    args.optString("language").ifBlank { "english" }
+                )
+                mainHandler.post { callback(result) }
+            }
+            "daily_briefing" -> worker.execute {
+                val result = NovaExtras.dailyBriefing(appContext, args.optString("city").trim())
+                mainHandler.post { callback(result) }
+            }
+            "web_fetch" -> worker.execute {
+                val result = WebFetchTool.fetch(
+                    args.optString("url"),
+                    args.optString("query"),
+                    args.optInt("max_chars", 4000)
+                )
+                mainHandler.post { callback(result) }
+            }
+            "live_rates" -> worker.execute {
+                val result = LiveRatesTool.run(args)
+                mainHandler.post { callback(result) }
+            }
+            "qr_code" -> worker.execute {
+                val result = QrTool.generate(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "agent_task" -> worker.execute {
+                val result = AgentTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "agent_control" -> worker.execute {
+                val result = AgentEngine.control(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "swarm" -> worker.execute {
+                val result = SwarmTool.run(
+                    appContext,
+                    Prefs.apiKey(appContext),
+                    args.optString("task"),
+                    args.optInt("agents", 3),
+                    args.optString("focus")
+                )
+                mainHandler.post { callback(result) }
+            }
+            "council" -> worker.execute {
+                val result = CouncilTool.run(
+                    appContext,
+                    Prefs.apiKey(appContext),
+                    args.optString("task"),
+                    args.optInt("agents", 3),
+                    args.optString("focus")
+                )
+                mainHandler.post { callback(result) }
+            }
+            "web_search" -> worker.execute {
+                val result = AbilityTools.webSearch(
+                    args.optString("query"),
+                    args.optInt("count", 6)
+                )
+                mainHandler.post { callback(result) }
+            }
+            "wait" -> worker.execute {
+                val result = AbilityTools.waitSeconds(args.optInt("seconds", 3))
+                mainHandler.post { callback(result) }
+            }
+            "termux_check" -> worker.execute {
+                val result = TermuxTool.check(appContext)
+                mainHandler.post { callback(result) }
+            }
+            "termux_run" -> worker.execute {
+                val result = TermuxTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "build_apk" -> worker.execute {
+                val result = TermuxTool.buildApk(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "opencode" -> worker.execute {
+                val result = TermuxTool.opencode(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "location" -> worker.execute {
+                val result = LocationTool.current(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "scan_qr" -> QrScanTool.scan(appContext, args) { result ->
+                mainHandler.post { callback(result) }
+            }
+            "screen_time" -> worker.execute {
+                val result = ScreenTimeTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "send_whatsapp" -> worker.execute {
+                val result = WhatsAppTool.send(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "camera_vision" -> {
+                val mode = args.optString("mode").trim().lowercase().ifEmpty { "look" }
+                if (mode == "start" || mode == "stop") {
+                    mainHandler.post {
+                        callback(fail("Live camera mode only works during a live voice session."))
+                    }
+                } else {
+                    val front = args.optString("camera").trim().lowercase() == "front"
+                    CameraVision.look(
+                        appContext,
+                        args.optString("question"),
+                        front
+                    ) { result -> mainHandler.post { callback(result) } }
+                }
+            }
+            "read_file" -> worker.execute {
+                val result = FileDocTool.readFile(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "list_files" -> worker.execute {
+                val result = FileDocTool.listFiles(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "email" -> worker.execute {
+                val result = EmailTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "health_data" -> worker.execute {
+                val result = HealthTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "expenses" -> worker.execute {
+                val result = ExpenseTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "pc_control" -> worker.execute {
+                val result = PcControlTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "smart_home" -> worker.execute {
+                val result = SmartHomeTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "memory_sync" -> worker.execute {
+                val result = MemorySyncTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "auto_reply" -> worker.execute {
+                val result = AutoReplyTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "birthdays" -> worker.execute {
+                val result = BirthdayTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "habits" -> worker.execute {
+                val result = HabitTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "doc_scan" -> worker.execute {
+                val result = DocScanTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "voice_guardian" -> worker.execute {
+                val result = VoiceGuardian.tool(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            else -> mainHandler.post { callback(execute(appContext, name, args)) }
+        }
+    }
+
+    fun execute(context: Context, name: String, args: JSONObject): JSONObject {
+        VoiceGuardian.gateTool(context, name)?.let { return it }
+        return try {
+        when (name) {
+            "open_app" -> openApp(context, args)
+            "open_site" -> openSite(context, args)
+            "set_reminder" -> setReminder(context, args)
+            "set_alarm" -> setAlarm(context, args)
+            "set_timer" -> setTimer(context, args)
+            "call_contact" -> callContact(context, args)
+            "send_sms" -> sendSms(context, args)
+            "read_notifications" -> readNotifications(context, args)
+            "reply_notification" -> replyNotification(context, args)
+            "navigate" -> navigate(context, args)
+            "play_media" -> playMedia(context, args)
+            "save_note" -> saveNote(context, args)
+            "list_notes" -> listNotes(context, args)
+            "delete_note" -> deleteNote(context, args)
+            "get_weather" -> WeatherTool.current(args.optString("city").trim())
+            "translate_text" -> NovaExtras.translate(
+                args.optString("text"),
+                args.optString("language").ifBlank { "Hindi" }
+            )
+            "get_news" -> NovaExtras.news(
+                args.optString("query").trim(),
+                args.optInt("count", 6),
+                args.optString("language").ifBlank { "english" }
+            )
+            "daily_briefing" -> NovaExtras.dailyBriefing(context, args.optString("city").trim())
+            "convert_units" -> NovaExtras.convertUnits(
+                args.optDouble("value", Double.NaN),
+                args.optString("from"),
+                args.optString("to")
+            )
+            "web_fetch" -> WebFetchTool.fetch(
+                args.optString("url"),
+                args.optString("query"),
+                args.optInt("max_chars", 4000)
+            )
+            "live_rates" -> LiveRatesTool.run(args)
+            "calendar" -> CalendarTool.run(context, args)
+            "qr_code" -> QrTool.generate(context, args)
+            "camera_vision" -> fail("camera_vision must be called asynchronously")
+            "agent_task" -> fail("agent_task must be called asynchronously")
+            "swarm" -> fail("swarm must be called asynchronously")
+            "council" -> fail("council must be called asynchronously")
+            "agent_control" -> fail("agent_control must be called asynchronously")
+            "schedule_agent" -> Proactive.schedule(context, args)
+            "trigger_agent" -> Proactive.trigger(context, args)
+            "web_search" -> fail("web_search must be called asynchronously")
+            "wait" -> fail("wait must be called asynchronously")
+            "clipboard" -> AbilityTools.clipboard(
+                context,
+                args.optString("action"),
+                args.optString("text")
+            )
+            "share_text" -> AbilityTools.shareText(context, args.optString("text"))
+            "list_apps" -> AbilityTools.listApps(context)
+            "termux_job" -> TermuxTool.jobStatus(args)
+            "termux_check" -> fail("termux_check must be called asynchronously")
+            "termux_run" -> fail("termux_run must be called asynchronously")
+            "build_apk" -> fail("build_apk must be called asynchronously")
+            "opencode" -> fail("opencode must be called asynchronously")
+            "location" -> fail("location must be called asynchronously")
+            "scan_qr" -> fail("scan_qr must be called asynchronously")
+            "screen_time" -> fail("screen_time must be called asynchronously")
+            "send_whatsapp" -> fail("send_whatsapp must be called asynchronously")
+            "read_file" -> fail("read_file must be called asynchronously")
+            "list_files" -> fail("list_files must be called asynchronously")
+            "email" -> fail("email must be called asynchronously")
+            "health_data" -> fail("health_data must be called asynchronously")
+            "expenses" -> fail("expenses must be called asynchronously")
+            "pc_control" -> fail("pc_control must be called asynchronously")
+            "smart_home" -> fail("smart_home must be called asynchronously")
+            "memory_sync" -> fail("memory_sync must be called asynchronously")
+            "auto_reply" -> fail("auto_reply must be called asynchronously")
+            "birthdays" -> fail("birthdays must be called asynchronously")
+            "habits" -> fail("habits must be called asynchronously")
+            "doc_scan" -> fail("doc_scan must be called asynchronously")
+            "voice_guardian" -> fail("voice_guardian must be called asynchronously")
+            "read_sms" -> SmsTool.read(context, args)
+            "contacts" -> ContactsTool.search(context, args)
+            "add_contact" -> ContactsTool.add(context, args)
+            "call_log" -> CallLogTool.read(context, args)
+            "media_gallery" -> MediaGalleryTool.run(context, args)
+            "alarms_manage" -> AlarmTool.run(context, args)
+            "reminders_manage" -> ReminderTool.run(context, args)
+            "volume_exact" -> VolumeTool.run(context, args)
+            "mood" -> EmotionTools.mood(context, args)
+            "persona" -> EmotionTools.persona(context, args)
+            "memory" -> EmotionTools.memory(context, args)
+            "app_shortcut" -> appShortcut(context, args)
+            "set_brightness" -> setBrightness(context, args)
+            "device_action" -> deviceAction(context, args)
+            "tap" -> tap(args)
+            "type_text" -> typeText(args)
+            "swipe" -> swipe(args)
+            "screen_text" -> screenText()
+            "screenshot" -> screenshot()
+            "device_info" -> deviceInfo(context, args)
+            "generate_image" -> ImageGenTool.generate(context, args)
+            else -> if (CustomTools.isDynamicName(name)) {
+                CustomTools.execute(context, name, args)
+            } else {
+                fail("Unknown tool: $name")
+            }
+        }
+        } catch (t: Throwable) {
+            fail("${t.javaClass.simpleName}: ${t.message ?: "failed"}")
+        }
+    }
+
+    private fun ok(message: String): JSONObject =
+        JSONObject().put("ok", true).put("result", message)
+
+    private fun fail(message: String): JSONObject =
+        JSONObject().put("ok", false).put("error", message)
+
+    private fun needAccessibility(): JSONObject =
+        JSONObject()
+            .put("ok", false)
+            .put("error", ACCESSIBILITY_OFF)
+            .put("needs_accessibility", true)
+
+    private fun needWriteSettings(): JSONObject =
+        JSONObject()
+            .put("ok", false)
+            .put("error", WRITE_SETTINGS_OFF)
+            .put("needs_write_settings", true)
+
+    private fun needContactsPermission(): JSONObject =
+        JSONObject()
+            .put("ok", false)
+            .put("error", CONTACTS_OFF)
+            .put("needs_contacts_permission", true)
+
+    private fun needCallPermission(): JSONObject =
+        JSONObject()
+            .put("ok", false)
+            .put("error", CALL_OFF)
+            .put("needs_call_permission", true)
+
+    private fun needSmsPermission(): JSONObject =
+        JSONObject()
+            .put("ok", false)
+            .put("error", SMS_OFF)
+            .put("needs_sms_permission", true)
+
+    private fun needNotificationAccess(): JSONObject =
+        JSONObject()
+            .put("ok", false)
+            .put("error", NOTIFICATION_ACCESS_OFF)
+            .put("needs_notification_access", true)
+
+    private fun needDndAccess(): JSONObject =
+        JSONObject()
+            .put("ok", false)
+            .put("error", DND_ACCESS_OFF)
+            .put("needs_dnd_access", true)
+
+    private fun openApp(context: Context, args: JSONObject): JSONObject {
+        val query = args.optString("app_name").trim()
+        if (query.isEmpty()) return fail("app_name missing")
+        val pm = context.packageManager
+        val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val resolved = try {
+            pm.queryIntentActivities(mainIntent, 0)
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        if (resolved.isEmpty()) return fail("No launchable apps found")
+        val q = query.lowercase()
+
+        fun score(label: String, pkg: String): Int {
+            val l = label.lowercase()
+            val p = pkg.lowercase()
+            return when {
+                l == q -> 100
+                p == q -> 95
+                p.endsWith(".$q") -> 90
+                l.startsWith(q) -> 80
+                l.contains(q) -> 70
+                p.contains(q) -> 60
+                q.contains(l) && l.length >= 3 -> 50
+                else -> 0
+            }
+        }
+
+        var bestScore = 0
+        var bestLabel = ""
+        var bestInfo: android.content.pm.ResolveInfo? = null
+        for (ri in resolved) {
+            val label = try {
+                ri.loadLabel(pm).toString()
+            } catch (_: Throwable) {
+                ri.activityInfo.packageName
+            }
+            val s = score(label, ri.activityInfo.packageName)
+            if (s > bestScore) {
+                bestScore = s
+                bestLabel = label
+                bestInfo = ri
+            }
+        }
+        val info = bestInfo ?: return fail("App not found: $query")
+        val launch = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .setComponent(
+                ComponentName(
+                    info.activityInfo.packageName,
+                    info.activityInfo.name
+                )
+            )
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        context.startActivity(launch)
+        return ok("Opened $bestLabel")
+    }
+
+    private fun openSite(context: Context, args: JSONObject): JSONObject {
+        val raw = args.optString("url").trim()
+        if (raw.isEmpty()) return fail("url missing")
+        val url = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else "https://$raw"
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+        return ok("Opened $url")
+    }
+
+    private fun setReminder(context: Context, args: JSONObject): JSONObject {
+        val message = args.optString("message").trim().ifEmpty { "Reminder" }
+        val minutes = args.optDouble("minutes", Double.NaN)
+        if (minutes.isNaN() || minutes <= 0) return fail("minutes must be a positive number")
+        val triggerAt = System.currentTimeMillis() + (minutes * 60_000.0).toLong()
+        val item = ReminderStore.add(context, message, triggerAt)
+        if (!ReminderStore.schedule(context, item)) {
+            ReminderStore.remove(context, item.id)
+            return fail("Could not schedule the reminder")
+        }
+        val minutesLabel =
+            if (minutes == minutes.toLong().toDouble()) minutes.toLong().toString() else minutes.toString()
+        val out = ok("Reminder #${item.id} set in $minutesLabel minute(s): $message")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                out.put("notification_permission_needed", true)
+                out.put(
+                    "result",
+                    "Reminder scheduled in $minutesLabel minute(s), but notification permission is not granted yet; user must allow notifications to see it."
+                )
+            }
+        }
+        return out
+    }
+
+    private fun deviceAction(context: Context, args: JSONObject): JSONObject {
+        val action = args.optString("action").trim().lowercase()
+        if (action.isEmpty()) return fail("action missing")
+        if (action == "back" || action == "home" || action == "recents" || action == "notifications") {
+            val svc = NovaAccessibilityService.instance ?: return needAccessibility()
+            return if (svc.performGlobal(action)) ok("Did $action") else fail("Action failed: $action")
+        }
+        if (action == "screen_off") {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+                return fail("Screen off needs Android 9 or newer")
+            }
+            val svc = NovaAccessibilityService.instance ?: return needAccessibility()
+            return if (svc.performGlobal(action)) ok("Screen off") else fail("Action failed: $action")
+        }
+        return when (action) {
+            "torch_on" -> setTorch(context, true)
+            "torch_off" -> setTorch(context, false)
+            "torch_toggle" -> setTorch(context, !torchOn)
+            "volume_up" -> adjustVolume(context, AudioManager.ADJUST_RAISE)
+            "volume_down" -> adjustVolume(context, AudioManager.ADJUST_LOWER)
+            "mute" -> adjustVolume(context, AudioManager.ADJUST_MUTE)
+            "unmute" -> adjustVolume(context, AudioManager.ADJUST_UNMUTE)
+            "media_play" -> mediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY)
+            "media_pause" -> mediaKey(context, KeyEvent.KEYCODE_MEDIA_PAUSE)
+            "media_next" -> mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT)
+            "media_previous" -> mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+            "brightness_up" -> stepBrightness(context, BRIGHTNESS_STEP)
+            "brightness_down" -> stepBrightness(context, -BRIGHTNESS_STEP)
+            "brightness_max" -> applyBrightness(context, BRIGHTNESS_MAX)
+            "brightness_min" -> applyBrightness(context, (BRIGHTNESS_MAX * 5 / 100).coerceAtLeast(1))
+            "auto_brightness_on" -> setAutoBrightness(context, true)
+            "auto_brightness_off" -> setAutoBrightness(context, false)
+            "dnd_on" -> setDnd(context, true)
+            "dnd_off" -> setDnd(context, false)
+            "internet_panel" -> openInternetPanel(context)
+            "airplane_settings" -> openSettings(context, Settings.ACTION_AIRPLANE_MODE_SETTINGS, "Airplane mode settings")
+            "screen_on" -> screenOn(context)
+            "wifi_settings" -> openSettings(context, Settings.ACTION_WIFI_SETTINGS, "Wi-Fi settings")
+            "bluetooth_settings" -> openSettings(context, Settings.ACTION_BLUETOOTH_SETTINGS, "Bluetooth settings")
+            "settings" -> openSettings(context, Settings.ACTION_SETTINGS, "Settings")
+            else -> fail("Unknown device action: $action")
+        }
+    }
+
+    private fun canWriteSettings(context: Context): Boolean = try {
+        Settings.System.canWrite(context)
+    } catch (_: Throwable) {
+        false
+    }
+
+    private fun setBrightness(context: Context, args: JSONObject): JSONObject {
+        if (!canWriteSettings(context)) return needWriteSettings()
+        val percent = args.optDouble("percent", Double.NaN)
+        if (percent.isNaN()) return fail("percent missing")
+        val clamped = percent.coerceIn(0.0, 100.0)
+        return applyBrightness(context, (clamped * BRIGHTNESS_MAX / 100.0).roundToInt())
+    }
+
+    private fun stepBrightness(context: Context, delta: Int): JSONObject {
+        if (!canWriteSettings(context)) return needWriteSettings()
+        val raw = try {
+            Settings.System.getInt(
+                context.contentResolver,
+                Settings.System.SCREEN_BRIGHTNESS,
+                BRIGHTNESS_MAX / 2
+            )
+        } catch (_: Throwable) {
+            BRIGHTNESS_MAX / 2
+        }
+        return applyBrightness(context, raw + delta)
+    }
+
+    private fun applyBrightness(context: Context, raw: Int): JSONObject {
+        if (!canWriteSettings(context)) return needWriteSettings()
+        val value = raw.coerceIn(1, BRIGHTNESS_MAX)
+        return try {
+            Settings.System.putInt(
+                context.contentResolver,
+                Settings.System.SCREEN_BRIGHTNESS_MODE,
+                Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+            )
+            val written = Settings.System.putInt(
+                context.contentResolver,
+                Settings.System.SCREEN_BRIGHTNESS,
+                value
+            )
+            if (!written) return fail("Could not change brightness")
+            ok("Brightness set to ${brightnessPercent(value)}%")
+        } catch (t: Throwable) {
+            fail("Brightness failed: ${t.message}")
+        }
+    }
+
+    private fun setAutoBrightness(context: Context, enabled: Boolean): JSONObject {
+        if (!canWriteSettings(context)) return needWriteSettings()
+        return try {
+            val mode = if (enabled) {
+                Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+            } else {
+                Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+            }
+            val written = Settings.System.putInt(
+                context.contentResolver,
+                Settings.System.SCREEN_BRIGHTNESS_MODE,
+                mode
+            )
+            if (written) {
+                ok(if (enabled) "Auto brightness on" else "Auto brightness off")
+            } else {
+                fail("Could not change auto brightness")
+            }
+        } catch (t: Throwable) {
+            fail("Auto brightness failed: ${t.message}")
+        }
+    }
+
+    private fun brightnessPercent(raw: Int): Int =
+        raw.coerceIn(0, BRIGHTNESS_MAX) * 100 / BRIGHTNESS_MAX
+
+    private fun currentBrightnessPercent(context: Context): Int {
+        val raw = try {
+            Settings.System.getInt(
+                context.contentResolver,
+                Settings.System.SCREEN_BRIGHTNESS,
+                -1
+            )
+        } catch (_: Throwable) {
+            -1
+        }
+        return if (raw < 0) -1 else brightnessPercent(raw)
+    }
+
+    private fun autoBrightnessOn(context: Context): Boolean = try {
+        Settings.System.getInt(
+            context.contentResolver,
+            Settings.System.SCREEN_BRIGHTNESS_MODE
+        ) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+    } catch (_: Throwable) {
+        false
+    }
+
+    @Suppress("DEPRECATION")
+    private fun screenOn(context: Context): JSONObject {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            ?: return fail("Power service unavailable")
+        if (pm.isInteractive) return ok("Screen is already on")
+        return try {
+            val lock = pm.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
+                    PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                    PowerManager.ON_AFTER_RELEASE,
+                "Nova:screenOn"
+            )
+            lock.acquire(3000L)
+            ok("Screen turned on")
+        } catch (t: Throwable) {
+            fail("Screen on failed: ${t.message}")
+        }
+    }
+
+    private fun flashCameraId(context: Context): String? {
+        val cm = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return null
+        return try {
+            val ids = cm.cameraIdList
+            ids.firstOrNull { id ->
+                val chars = cm.getCameraCharacteristics(id)
+                chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+                    chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+            } ?: ids.firstOrNull { id ->
+                cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun setTorch(context: Context, on: Boolean): JSONObject {
+        val cm = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+            ?: return fail("Camera service unavailable")
+        val id = flashCameraId(context) ?: return fail("No camera flash found")
+        return try {
+            cm.setTorchMode(id, on)
+            torchOn = on
+            ok(if (on) "Torch on" else "Torch off")
+        } catch (t: Throwable) {
+            fail("Torch failed: ${t.message}")
+        }
+    }
+
+    private fun adjustVolume(context: Context, direction: Int): JSONObject {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
+        return ok("Volume updated")
+    }
+
+    private fun mediaKey(context: Context, keyCode: Int): JSONObject {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        return ok("Media key sent")
+    }
+
+    private fun openSettings(context: Context, action: String, label: String): JSONObject {
+        context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return ok("Opened $label")
+    }
+
+    private fun tap(args: JSONObject): JSONObject {
+        val svc = NovaAccessibilityService.instance ?: return needAccessibility()
+        val text = args.optString("text").trim()
+        if (text.isNotEmpty()) {
+            return if (svc.tapByText(text)) {
+                ok("Tapped \"$text\"")
+            } else {
+                fail("Could not find \"$text\" on screen")
+            }
+        }
+        if (!args.has("x") || !args.has("y")) return fail("Provide text or both x and y")
+        val x = args.optDouble("x", Double.NaN)
+        val y = args.optDouble("y", Double.NaN)
+        if (x.isNaN() || y.isNaN()) return fail("Invalid x/y coordinates")
+        return if (svc.tapAt(x.toFloat(), y.toFloat())) {
+            ok("Tapped at ${x.toInt()}, ${y.toInt()}")
+        } else {
+            fail("Tap gesture failed")
+        }
+    }
+
+    private fun typeText(args: JSONObject): JSONObject {
+        val text = args.optString("text")
+        if (text.isEmpty()) return fail("text missing")
+        val svc = NovaAccessibilityService.instance ?: return needAccessibility()
+        return if (svc.typeText(text)) ok("Typed text") else fail("No editable text field found on screen")
+    }
+
+    private fun swipe(args: JSONObject): JSONObject {
+        val svc = NovaAccessibilityService.instance ?: return needAccessibility()
+        val duration = args.optLong("duration_ms", 300L).coerceIn(80L, 5000L)
+        val direction = args.optString("direction").trim().lowercase()
+        if (direction.isNotEmpty()) {
+            val size = svc.screenSize()
+            val w = size.first.toFloat()
+            val h = size.second.toFloat()
+            val cx = w / 2f
+            val cy = h / 2f
+            val coords = when (direction) {
+                "up" -> floatArrayOf(cx, h * 0.75f, cx, h * 0.30f)
+                "down" -> floatArrayOf(cx, h * 0.30f, cx, h * 0.75f)
+                "left" -> floatArrayOf(w * 0.80f, cy, w * 0.20f, cy)
+                "right" -> floatArrayOf(w * 0.20f, cy, w * 0.80f, cy)
+                else -> return fail("Unknown direction: $direction")
+            }
+            return if (svc.swipe(coords[0], coords[1], coords[2], coords[3], duration)) {
+                ok("Swiped $direction")
+            } else {
+                fail("Swipe gesture failed")
+            }
+        }
+        if (args.has("x1") && args.has("y1") && args.has("x2") && args.has("y2")) {
+            val x1 = args.optDouble("x1", Double.NaN)
+            val y1 = args.optDouble("y1", Double.NaN)
+            val x2 = args.optDouble("x2", Double.NaN)
+            val y2 = args.optDouble("y2", Double.NaN)
+            if (x1.isNaN() || y1.isNaN() || x2.isNaN() || y2.isNaN()) {
+                return fail("Invalid swipe coordinates")
+            }
+            return if (svc.swipe(x1.toFloat(), y1.toFloat(), x2.toFloat(), y2.toFloat(), duration)) {
+                ok("Swiped")
+            } else {
+                fail("Swipe gesture failed")
+            }
+        }
+        return fail("Provide direction or x1,y1,x2,y2")
+    }
+
+    private fun screenText(): JSONObject {
+        val svc = NovaAccessibilityService.instance ?: return needAccessibility()
+        val text = svc.screenText()
+        return if (text.isBlank()) ok("Screen has no readable text") else ok(text)
+    }
+
+    private fun screenshot(): JSONObject {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            return fail("Screenshot needs Android 9 or newer")
+        }
+        val svc = NovaAccessibilityService.instance ?: return needAccessibility()
+        return if (svc.performGlobal("screenshot")) {
+            ok("Screenshot taken and saved to gallery")
+        } else {
+            fail("Screenshot failed")
+        }
+    }
+
+    private fun deviceInfo(context: Context, args: JSONObject): JSONObject {
+        val type = args.optString("type").trim().lowercase().ifEmpty { "all" }
+        val sections = when (type) {
+            "battery", "storage", "network", "time", "device", "volume", "brightness" -> listOf(type)
+            "all" -> listOf("battery", "storage", "network", "time", "device", "volume", "brightness")
+            else -> return fail("Unknown info type: $type")
+        }
+        val out = JSONObject().put("ok", true)
+        val parts = mutableListOf<String>()
+        for (section in sections) {
+            val text = when (section) {
+                "battery" -> batteryInfo(context)
+                "storage" -> storageInfo()
+                "network" -> networkInfo(context)
+                "time" -> timeInfo()
+                "device" -> deviceBuildInfo()
+                "volume" -> volumeInfo(context)
+                "brightness" -> brightnessInfo(context)
+                else -> null
+            } ?: continue
+            out.put(section, text)
+            parts.add(text)
+        }
+        if (parts.isEmpty()) return fail("Could not read device info")
+        return out.put("result", parts.joinToString(". "))
+    }
+
+    private fun batteryInfo(context: Context): String? {
+        val intent = try {
+            context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        if (level < 0 || scale <= 0) return null
+        val pct = level * 100 / scale
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        return "Battery $pct%, " + if (charging) "charging" else "not charging"
+    }
+
+    private fun storageInfo(): String? {
+        return try {
+            val stat = StatFs(Environment.getDataDirectory().path)
+            val total = stat.blockCountLong * stat.blockSizeLong
+            val free = stat.availableBlocksLong * stat.blockSizeLong
+            "Storage ${formatGb(total - free)} used of ${formatGb(total)}, ${formatGb(free)} free"
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun formatGb(bytes: Long): String {
+        val gb = bytes / (1024.0 * 1024.0 * 1024.0)
+        return String.format(Locale.US, "%.1f GB", gb)
+    }
+
+    private fun networkInfo(context: Context): String? {
+        val airplane = try {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
+        } catch (_: Throwable) {
+            false
+        }
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val caps = try {
+            cm?.getNetworkCapabilities(cm.activeNetwork)
+        } catch (_: Throwable) {
+            null
+        }
+        val net = when {
+            caps == null -> "no network"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile data"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
+            else -> "connected"
+        }
+        val online = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        val carrier = try {
+            val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+            tm?.networkOperatorName?.takeIf { it.isNotBlank() }
+        } catch (_: Throwable) {
+            null
+        }
+        val sb = StringBuilder()
+        sb.append(if (online) "Online via $net" else "Not connected ($net)")
+        if (airplane) sb.append(", airplane mode ON")
+        if (!carrier.isNullOrBlank()) sb.append(", carrier $carrier")
+        return sb.toString()
+    }
+
+    private fun timeInfo(): String? {
+        return try {
+            val now = Date()
+            val time = SimpleDateFormat("h:mm a", Locale.getDefault()).format(now)
+            val date = SimpleDateFormat("EEE, d MMM yyyy", Locale.getDefault()).format(now)
+            "Time $time, $date"
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun deviceBuildInfo(): String? {
+        val model = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+        return "Device $model, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"
+    }
+
+    private fun volumeInfo(context: Context): String? {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return null
+        val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val pct = if (max > 0) cur * 100 / max else 0
+        val ringer = when (am.ringerMode) {
+            AudioManager.RINGER_MODE_SILENT -> "silent"
+            AudioManager.RINGER_MODE_VIBRATE -> "vibrate"
+            else -> "normal"
+        }
+        return "Media volume $pct%, ringer mode $ringer"
+    }
+
+    private fun brightnessInfo(context: Context): String? {
+        val pct = currentBrightnessPercent(context)
+        if (pct < 0) return null
+        val mode = if (autoBrightnessOn(context)) "auto brightness on" else "auto brightness off"
+        return "Screen brightness $pct%, $mode"
+    }
+
+    private fun hasPermission(context: Context, permission: String): Boolean = try {
+        context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+    } catch (_: Throwable) {
+        false
+    }
+
+    private fun setAlarm(context: Context, args: JSONObject): JSONObject {
+        val hour = args.optDouble("hour", Double.NaN)
+        val minute = args.optDouble("minute", Double.NaN)
+        if (hour.isNaN() || minute.isNaN()) return fail("hour and minute are required")
+        val h = hour.toInt()
+        val m = minute.toInt()
+        if (h !in 0..23 || m !in 0..59) return fail("hour must be 0-23 and minute 0-59")
+        val label = args.optString("label").trim()
+        val intent = Intent(AlarmClock.ACTION_SET_ALARM)
+            .putExtra(AlarmClock.EXTRA_HOUR, h)
+            .putExtra(AlarmClock.EXTRA_MINUTES, m)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (label.isNotEmpty()) intent.putExtra(AlarmClock.EXTRA_MESSAGE, label)
+        val time = formatClockTime(h, m)
+        val message = if (label.isNotEmpty()) "Alarm set for $time ($label)" else "Alarm set for $time"
+        return launchClockIntent(context, intent, message)
+    }
+
+    private fun setTimer(context: Context, args: JSONObject): JSONObject {
+        val minutes = args.optDouble("minutes", 0.0).let { if (it.isNaN()) 0.0 else it }
+        val seconds = args.optDouble("seconds", 0.0).let { if (it.isNaN()) 0.0 else it }
+        if (minutes < 0 || seconds < 0) return fail("Timer length must be positive")
+        val total = (minutes * 60.0 + seconds).roundToLong()
+        if (total <= 0) return fail("minutes or seconds must be positive")
+        if (total > 86_400L) return fail("Timer too long (max 24 hours)")
+        val label = args.optString("label").trim()
+        val intent = Intent(AlarmClock.ACTION_SET_TIMER)
+            .putExtra(AlarmClock.EXTRA_LENGTH, total.toInt())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (label.isNotEmpty()) intent.putExtra(AlarmClock.EXTRA_MESSAGE, label)
+        return launchClockIntent(context, intent, "Timer started for ${formatDuration(total)}")
+    }
+
+    private fun launchClockIntent(context: Context, intent: Intent, success: String): JSONObject {
+        val attempts = listOf(
+            Intent(intent).putExtra(AlarmClock.EXTRA_SKIP_UI, true),
+            Intent(intent)
+        )
+        var lastError: Throwable? = null
+        for (attempt in attempts) {
+            try {
+                context.startActivity(attempt)
+                return ok(success)
+            } catch (t: Throwable) {
+                lastError = t
+            }
+        }
+        return fail("Clock app could not be opened: ${lastError?.message ?: "unknown"}")
+    }
+
+    private fun formatClockTime(hour: Int, minute: Int): String {
+        val ampm = if (hour < 12) "AM" else "PM"
+        val h12 = if (hour % 12 == 0) 12 else hour % 12
+        return String.format(Locale.US, "%d:%02d %s", h12, minute, ampm)
+    }
+
+    private fun formatDuration(totalSeconds: Long): String {
+        val h = totalSeconds / 3600
+        val m = (totalSeconds % 3600) / 60
+        val s = totalSeconds % 60
+        val parts = mutableListOf<String>()
+        if (h > 0) parts.add("${h}h")
+        if (m > 0) parts.add("${m}m")
+        if (s > 0 || parts.isEmpty()) parts.add("${s}s")
+        return parts.joinToString(" ")
+    }
+
+    private fun findContactNumber(context: Context, name: String): String? =
+        ContactsTool.findNumber(context, name)
+
+    private sealed class Resolved {
+        data class Ok(val number: String, val who: String) : Resolved()
+        data class Err(val result: JSONObject) : Resolved()
+    }
+
+    private fun resolveTarget(context: Context, args: JSONObject): Resolved {
+        val name = args.optString("name").trim()
+        val rawNumber = args.optString("number").trim()
+        if (name.isEmpty() && rawNumber.isEmpty()) {
+            return Resolved.Err(fail("Provide a contact name or phone number"))
+        }
+        if (rawNumber.isNotEmpty()) {
+            return Resolved.Ok(rawNumber, name.ifEmpty { rawNumber })
+        }
+        if (!hasPermission(context, Manifest.permission.READ_CONTACTS)) {
+            return Resolved.Err(needContactsPermission())
+        }
+        val found = findContactNumber(context, name)
+            ?: return Resolved.Err(fail("Contact not found: $name"))
+        return Resolved.Ok(found, name)
+    }
+
+    private fun callContact(context: Context, args: JSONObject): JSONObject {
+        val target = when (val resolved = resolveTarget(context, args)) {
+            is Resolved.Err -> return resolved.result
+            is Resolved.Ok -> resolved
+        }
+        if (!hasPermission(context, Manifest.permission.CALL_PHONE)) return needCallPermission()
+        val intent = Intent(Intent.ACTION_CALL, Uri.fromParts("tel", target.number, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            context.startActivity(intent)
+            ok("Calling ${target.who} at ${target.number}")
+        } catch (t: Throwable) {
+            fail("Call failed: ${t.message}")
+        }
+    }
+
+    private fun sendSms(context: Context, args: JSONObject): JSONObject {
+        val message = args.optString("message").trim()
+        if (message.isEmpty()) return fail("message missing")
+        val target = when (val resolved = resolveTarget(context, args)) {
+            is Resolved.Err -> return resolved.result
+            is Resolved.Ok -> resolved
+        }
+        if (!hasPermission(context, Manifest.permission.SEND_SMS)) return needSmsPermission()
+        return try {
+            val sms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                context.getSystemService(SmsManager::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                SmsManager.getDefault()
+            } ?: return fail("SMS service unavailable")
+            val parts = sms.divideMessage(message)
+            if (parts.size <= 1) {
+                sms.sendTextMessage(target.number, null, message, null, null)
+            } else {
+                sms.sendMultipartTextMessage(target.number, null, parts, null, null)
+            }
+            ok("SMS sent to ${target.who}")
+        } catch (t: Throwable) {
+            fail("SMS failed: ${t.message}")
+        }
+    }
+
+    private fun readNotifications(context: Context, args: JSONObject): JSONObject {
+        if (!NovaNotificationListenerService.isEnabled(context)) return needNotificationAccess()
+        val app = args.optString("app").trim()
+        val keyword = args.optString("keyword").trim()
+        val count = args.optDouble("count", 10.0).let {
+            if (it.isNaN() || it <= 0.0) 10 else it.toInt().coerceIn(1, 30)
+        }
+        val all = NovaNotificationListenerService.snapshot()
+        if (all.isEmpty()) return ok("No notifications right now")
+        val matches = all.sortedByDescending { it.time }.filter { e ->
+            val appOk = app.isEmpty() || e.app.contains(app, ignoreCase = true)
+            val keywordOk = keyword.isEmpty() ||
+                e.title.contains(keyword, ignoreCase = true) ||
+                e.text.contains(keyword, ignoreCase = true)
+            appOk && keywordOk
+        }.take(count)
+        if (matches.isEmpty()) {
+            return ok("No matching notifications (${all.size} total)")
+        }
+        val text = matches.joinToString("\n") { e ->
+            val body = listOf(e.title, e.text).filter { it.isNotBlank() }.joinToString(": ")
+            "${e.app} — $body"
+        }
+        return ok(text)
+    }
+
+    private fun replyNotification(context: Context, args: JSONObject): JSONObject {
+        if (!NovaNotificationListenerService.isEnabled(context)) return needNotificationAccess()
+        val text = args.optString("text").trim()
+        if (text.isEmpty()) return fail("reply text missing")
+        val app = args.optString("app").trim()
+        val sender = args.optString("sender").trim()
+        val replyable = NovaNotificationListenerService.snapshot()
+            .filter { it.hasReply }
+            .sortedByDescending { it.time }
+        if (replyable.isEmpty()) return fail("No replyable notifications found")
+        val matches = replyable.filter { e ->
+            val appOk = app.isEmpty() || e.app.contains(app, ignoreCase = true)
+            val senderOk = sender.isEmpty() ||
+                e.title.contains(sender, ignoreCase = true) ||
+                e.text.contains(sender, ignoreCase = true)
+            appOk && senderOk
+        }
+        if (matches.isEmpty()) {
+            return fail("No replyable notification matched app=\"$app\" sender=\"$sender\"")
+        }
+        if (matches.size > 1 && sender.isEmpty()) {
+            val names = matches.take(4).joinToString("; ") {
+                "${it.app} — ${it.title.ifEmpty { it.text.take(30) }}"
+            }
+            return fail("Multiple replyable notifications found: $names. Ask which sender to reply to.")
+        }
+        val target = matches.first()
+        return if (NovaNotificationListenerService.sendReply(context, target.key, text)) {
+            ok("Replied to ${target.title.ifEmpty { target.app }}: $text")
+        } else {
+            fail("Could not send reply to ${target.title.ifEmpty { target.app }}")
+        }
+    }
+
+    private fun isPackageInstalled(context: Context, pkg: String): Boolean = try {
+        context.packageManager.getApplicationInfo(pkg, 0)
+        true
+    } catch (_: Throwable) {
+        false
+    }
+
+    private fun navigate(context: Context, args: JSONObject): JSONObject {
+        val destination = args.optString("destination").trim()
+        if (destination.isEmpty()) return fail("destination missing")
+        val mode = when (args.optString("mode").trim().lowercase()) {
+            "walking", "walk" -> "w"
+            "bicycling", "bicycle", "cycle" -> "b"
+            "two_wheeler", "two-wheeler", "scooter", "motorcycle" -> "l"
+            else -> "d"
+        }
+        val mapsPackage = "com.google.android.apps.maps"
+        if (isPackageInstalled(context, mapsPackage)) {
+            val uri = Uri.parse("google.navigation:q=${Uri.encode(destination)}&mode=$mode")
+            val intent = Intent(Intent.ACTION_VIEW, uri)
+                .setPackage(mapsPackage)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                context.startActivity(intent)
+                return ok("Starting navigation to $destination")
+            } catch (_: Throwable) {
+            }
+        }
+        val geo = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("geo:0,0?q=${Uri.encode(destination)}")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            context.startActivity(geo)
+            ok("Opened maps for $destination")
+        } catch (t: Throwable) {
+            fail("No maps app available: ${t.message}")
+        }
+    }
+
+    private fun playMedia(context: Context, args: JSONObject): JSONObject {
+        val query = args.optString("query").trim()
+        if (query.isEmpty()) return fail("query missing")
+        val app = args.optString("app").trim().lowercase().ifEmpty { "auto" }
+        val youtube = "com.google.android.youtube"
+        val spotify = "com.spotify.music"
+        val youtubeInstalled = isPackageInstalled(context, youtube)
+        val spotifyInstalled = isPackageInstalled(context, spotify)
+        val wantSpotify = app == "spotify" ||
+            (app == "auto" && !youtubeInstalled && spotifyInstalled)
+        if (wantSpotify) {
+            if (!spotifyInstalled) return fail("Spotify is not installed")
+            val uri = Uri.parse("spotify:search:" + Uri.encode(query))
+            val intent = Intent(Intent.ACTION_VIEW, uri)
+                .setPackage(spotify)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return try {
+                context.startActivity(intent)
+                ok("Opened Spotify search for $query")
+            } catch (t: Throwable) {
+                fail("Spotify failed: ${t.message}")
+            }
+        }
+        val url = "https://www.youtube.com/results?search_query=" + Uri.encode(query)
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (youtubeInstalled) intent.setPackage(youtube)
+        return try {
+            context.startActivity(intent)
+            ok("Opened YouTube search for $query")
+        } catch (t: Throwable) {
+            fail("Could not open YouTube: ${t.message}")
+        }
+    }
+
+    private fun saveNote(context: Context, args: JSONObject): JSONObject {
+        val text = args.optString("text").trim()
+        if (text.isEmpty()) return fail("text missing")
+        val note = NoteStore.add(context, text)
+        return ok("Note saved (#${note.id})")
+    }
+
+    private fun listNotes(context: Context, args: JSONObject): JSONObject {
+        val query = args.optString("query").trim()
+        val notes = NoteStore.search(context, query)
+        if (notes.isEmpty()) {
+            return ok(if (query.isEmpty()) "No notes saved yet" else "No notes matched \"$query\"")
+        }
+        val text = notes.take(15).joinToString("\n") { n ->
+            val date = SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(Date(n.time))
+            "#${n.id}: ${n.text} ($date)"
+        }
+        return ok(text)
+    }
+
+    private fun deleteNote(context: Context, args: JSONObject): JSONObject {
+        val query = args.optString("query").trim()
+        if (query.isEmpty()) return fail("query missing")
+        val notes = NoteStore.all(context)
+        val numeric = query.toLongOrNull()
+        val matches = if (numeric != null) {
+            notes.filter { it.id == numeric }
+        } else {
+            notes.filter { it.text.contains(query, ignoreCase = true) }
+        }
+        if (matches.isEmpty()) return fail("No note matched: $query")
+        if (matches.size > 1) {
+            val preview = matches.take(4).joinToString("; ") { "#${it.id}: ${it.text.take(40)}" }
+            return fail("Multiple notes matched: $preview. Ask which note to delete.")
+        }
+        val target = matches.first()
+        return if (NoteStore.deleteById(context, target.id)) {
+            ok("Note deleted: ${target.text.take(60)}")
+        } else {
+            fail("Could not delete note")
+        }
+    }
+
+    private fun appShortcut(context: Context, args: JSONObject): JSONObject {
+        val shortcut = args.optString("shortcut").trim().lowercase()
+        val query = args.optString("query").trim()
+        return when (shortcut) {
+            "youtube_search" -> {
+                if (query.isEmpty()) return fail("query missing")
+                val url = "https://www.youtube.com/results?search_query=" + Uri.encode(query)
+                openLink(context, url, "com.google.android.youtube", "Opened YouTube search for $query")
+            }
+            "playstore_search" -> {
+                if (query.isEmpty()) return fail("query missing")
+                val pkg = "com.android.vending"
+                if (isPackageInstalled(context, pkg)) {
+                    launch(
+                        context,
+                        Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=" + Uri.encode(query)))
+                            .setPackage(pkg),
+                        "Opened Play Store search for $query"
+                    )
+                } else {
+                    openLink(
+                        context,
+                        "https://play.google.com/store/search?q=" + Uri.encode(query),
+                        null,
+                        "Opened Play Store search for $query"
+                    )
+                }
+            }
+            "whatsapp_chat" -> whatsappChat(context, args)
+            "gmail_compose" -> gmailCompose(context, args)
+            "instagram_profile" -> {
+                val user = query.trimStart('@').substringAfterLast('/').trim()
+                if (user.isEmpty()) return fail("query (Instagram username) missing")
+                openLink(
+                    context,
+                    "https://www.instagram.com/${Uri.encode(user)}/",
+                    "com.instagram.android",
+                    "Opened Instagram profile @$user"
+                )
+            }
+            "maps_search" -> {
+                if (query.isEmpty()) return fail("query missing")
+                val maps = "com.google.android.apps.maps"
+                if (isPackageInstalled(context, maps)) {
+                    launch(
+                        context,
+                        Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(query)))
+                            .setPackage(maps),
+                        "Opened Maps search for $query"
+                    )
+                } else {
+                    openLink(
+                        context,
+                        "https://www.google.com/maps/search/?api=1&query=" + Uri.encode(query),
+                        maps,
+                        "Opened Maps search for $query"
+                    )
+                }
+            }
+            "web_search" -> {
+                if (query.isEmpty()) return fail("query missing")
+                openLink(
+                    context,
+                    "https://www.google.com/search?q=" + Uri.encode(query),
+                    null,
+                    "Opened web search for $query"
+                )
+            }
+            else -> fail("Unknown shortcut: $shortcut")
+        }
+    }
+
+    private fun whatsappChat(context: Context, args: JSONObject): JSONObject {
+        val rawNumber = args.optString("number").trim()
+        val contact = args.optString("contact").trim()
+        val message = args.optString("message").trim()
+        val number = when {
+            rawNumber.isNotEmpty() -> rawNumber
+            contact.isNotEmpty() -> {
+                if (!hasPermission(context, Manifest.permission.READ_CONTACTS)) {
+                    return needContactsPermission()
+                }
+                findContactNumber(context, contact)
+                    ?: return fail("Contact not found: $contact")
+            }
+            else -> return fail("Provide number or contact for WhatsApp chat")
+        }
+        var digits = number.filter { it.isDigit() }
+        if (digits.length == 10) digits = "91$digits"
+        if (digits.length < 8) return fail("WhatsApp number looks invalid: $number")
+        val query = "phone=$digits" + if (message.isNotEmpty()) "&text=" + Uri.encode(message) else ""
+        val appUri = Uri.parse("whatsapp://send?$query")
+        val webUri = Uri.parse("https://wa.me/$digits" + if (message.isNotEmpty()) "?text=" + Uri.encode(message) else "")
+        val pkg = when {
+            isPackageInstalled(context, "com.whatsapp") -> "com.whatsapp"
+            isPackageInstalled(context, "com.whatsapp.w4b") -> "com.whatsapp.w4b"
+            else -> null
+        }
+        val note = if (message.isNotEmpty()) " — message prefilled, press send" else ""
+        if (pkg != null) {
+            val intent = Intent(Intent.ACTION_VIEW, appUri)
+                .setPackage(pkg)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                context.startActivity(intent)
+                return ok("Opened WhatsApp chat with $digits$note")
+            } catch (_: Throwable) {
+            }
+        }
+        return try {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, webUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            ok("Opened WhatsApp chat link with $digits$note")
+        } catch (t: Throwable) {
+            fail("WhatsApp not available: ${t.message}")
+        }
+    }
+
+    private fun gmailCompose(context: Context, args: JSONObject): JSONObject {
+        val to = args.optString("to").trim()
+        val subject = args.optString("subject").trim()
+        val body = args.optString("body").trim()
+        val params = mutableListOf<String>()
+        if (subject.isNotEmpty()) params.add("subject=" + Uri.encode(subject))
+        if (body.isNotEmpty()) params.add("body=" + Uri.encode(body))
+        val uri = Uri.parse(
+            "mailto:$to" + if (params.isNotEmpty()) "?" + params.joinToString("&") else ""
+        )
+        val gmail = "com.google.android.gm"
+        if (isPackageInstalled(context, gmail)) {
+            try {
+                context.startActivity(
+                    Intent(Intent.ACTION_SENDTO, uri)
+                        .setPackage(gmail)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                return ok("Opened Gmail compose" + if (to.isNotEmpty()) " to $to" else "")
+            } catch (_: Throwable) {
+            }
+        }
+        return launch(
+            context,
+            Intent(Intent.ACTION_SENDTO, uri),
+            "Opened email compose" + if (to.isNotEmpty()) " to $to" else ""
+        )
+    }
+
+    private fun launch(context: Context, intent: Intent, success: String): JSONObject {
+        return try {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            ok(success)
+        } catch (t: Throwable) {
+            fail("Could not open: ${t.message ?: "no app found"}")
+        }
+    }
+
+    private fun openLink(
+        context: Context,
+        url: String,
+        preferredPackage: String?,
+        success: String
+    ): JSONObject {
+        if (preferredPackage != null && isPackageInstalled(context, preferredPackage)) {
+            try {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                        .setPackage(preferredPackage)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                return ok(success)
+            } catch (_: Throwable) {
+            }
+        }
+        return launch(context, Intent(Intent.ACTION_VIEW, Uri.parse(url)), success)
+    }
+
+    private fun setDnd(context: Context, on: Boolean): JSONObject {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return fail("Notification service unavailable")
+        val granted = try {
+            nm.isNotificationPolicyAccessGranted
+        } catch (_: Throwable) {
+            false
+        }
+        if (!granted) return needDndAccess()
+        return try {
+            nm.setInterruptionFilter(
+                if (on) NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                else NotificationManager.INTERRUPTION_FILTER_ALL
+            )
+            ok(if (on) "Do Not Disturb on" else "Do Not Disturb off")
+        } catch (t: Throwable) {
+            fail("Do Not Disturb failed: ${t.message}")
+        }
+    }
+
+    private fun openInternetPanel(context: Context): JSONObject {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return openSettings(context, Settings.ACTION_WIFI_SETTINGS, "Wi-Fi settings")
+        }
+        return try {
+            context.startActivity(
+                Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            ok("Opened internet panel")
+        } catch (_: Throwable) {
+            openSettings(context, Settings.ACTION_WIRELESS_SETTINGS, "Wireless settings")
+        }
+    }
+}

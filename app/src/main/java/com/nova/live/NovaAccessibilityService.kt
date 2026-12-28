@@ -1,0 +1,287 @@
+package com.nova.live
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Path
+import android.graphics.Rect
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.Display
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+
+class NovaAccessibilityService : AccessibilityService() {
+
+    companion object {
+        @Volatile
+        var instance: NovaAccessibilityService? = null
+
+        fun isEnabled(ctx: Context): Boolean {
+            val expected = ComponentName(ctx, NovaAccessibilityService::class.java)
+            val enabled = try {
+                Settings.Secure.getString(
+                    ctx.contentResolver,
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+                )
+            } catch (_: Throwable) {
+                null
+            } ?: return false
+            return enabled.split(':').any { entry ->
+                val comp = ComponentName.unflattenFromString(entry.trim())
+                comp != null &&
+                    comp.packageName == expected.packageName &&
+                    comp.className == expected.className
+            }
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+
+    override fun onInterrupt() {}
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        if (instance === this) instance = null
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+
+    fun screenSize(): Pair<Int, Int> {
+        val dm = resources.displayMetrics
+        return dm.widthPixels to dm.heightPixels
+    }
+
+    fun tapAt(x: Float, y: Float): Boolean {
+        val path = Path().apply { moveTo(x, y) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 70))
+            .build()
+        return dispatchGesture(gesture, null, null)
+    }
+
+    fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long): Boolean {
+        val path = Path().apply {
+            moveTo(x1, y1)
+            lineTo(x2, y2)
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, durationMs.coerceIn(50L, 5000L)))
+            .build()
+        return dispatchGesture(gesture, null, null)
+    }
+
+    fun tapByText(query: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return false
+        val matches = mutableListOf<AccessibilityNodeInfo>()
+        walk(root) { node ->
+            val label = labels(node).joinToString(" ")
+            if (label.lowercase().contains(q)) matches.add(node)
+        }
+        val node = matches.firstOrNull { it.isVisibleToUser } ?: matches.firstOrNull() ?: return false
+        return clickNode(node)
+    }
+
+    fun tapWhatsAppSend(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val pkg = root.packageName?.toString().orEmpty()
+        if (!pkg.startsWith("com.whatsapp")) return false
+        var target: AccessibilityNodeInfo? = null
+        walk(root) { node ->
+            if (target != null) return@walk
+            if (!node.isVisibleToUser) return@walk
+            val id = node.viewIdResourceName.orEmpty()
+            val desc = node.contentDescription?.toString()?.trim().orEmpty()
+            val text = node.text?.toString()?.trim().orEmpty()
+            val isSendId = id.endsWith(":id/send") || id.endsWith("/send")
+            val isSendLabel = desc.equals("Send", true) ||
+                desc.equals("भेजें", true) ||
+                text.equals("Send", true) ||
+                text.equals("भेजें", true)
+            if (isSendId || isSendLabel) target = node
+        }
+        val node = target ?: return false
+        return clickNode(node)
+    }
+
+    private fun labels(node: AccessibilityNodeInfo): List<String> {
+        val out = mutableListOf<String>()
+        node.text?.toString()?.takeIf { it.isNotBlank() }?.let { out.add(it) }
+        node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { out.add(it) }
+        return out
+    }
+
+    private fun clickNode(node: AccessibilityNodeInfo): Boolean {
+        var current: AccessibilityNodeInfo? = node
+        var depth = 0
+        while (current != null && depth < 6) {
+            if (current.isClickable) {
+                if (current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+            }
+            val parent = try {
+                current.parent
+            } catch (_: Throwable) {
+                null
+            }
+            current = parent
+            depth++
+        }
+        val rect = Rect()
+        node.getBoundsInScreen(rect)
+        if (rect.width() > 0 && rect.height() > 0) {
+            return tapAt(rect.centerX().toFloat(), rect.centerY().toFloat())
+        }
+        return false
+    }
+
+    fun typeText(text: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        var target = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        if (target == null || !isEditable(target)) {
+            target = findEditable(root)
+        }
+        if (target == null) return false
+        try {
+            target.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        } catch (_: Throwable) {
+        }
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        }
+        if (target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return true
+        return tryPaste(text, target)
+    }
+
+    private fun tryPaste(text: String, node: AccessibilityNodeInfo): Boolean {
+        return try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("Nova", text))
+            node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun isEditable(node: AccessibilityNodeInfo): Boolean {
+        if (node.isEditable) return true
+        val cls = node.className?.toString().orEmpty()
+        return cls.contains("EditText")
+    }
+
+    private fun findEditable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (isEditable(node) && node.isVisibleToUser) return node
+        for (i in 0 until node.childCount) {
+            val child = try {
+                node.getChild(i)
+            } catch (_: Throwable) {
+                null
+            } ?: continue
+            findEditable(child)?.let { return it }
+        }
+        return null
+    }
+
+    fun screenText(): String {
+        val root = rootInActiveWindow ?: return ""
+        val out = LinkedHashSet<String>()
+        walk(root) { node ->
+            val text = node.text?.toString()?.trim().orEmpty()
+            if (text.isNotEmpty()) out.add(text)
+            val desc = node.contentDescription?.toString()?.trim().orEmpty()
+            if (desc.isNotEmpty()) out.add("[$desc]")
+        }
+        return out.take(120).joinToString("\n").take(3500)
+    }
+
+    fun captureScreen(callback: (Bitmap?, String?) -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            callback(null, "Screen capture needs Android 11 or newer.")
+            return
+        }
+        val executor = java.util.concurrent.Executor { command ->
+            Handler(Looper.getMainLooper()).post(command)
+        }
+        try {
+            takeScreenshot(
+                Display.DEFAULT_DISPLAY,
+                executor,
+                object : AccessibilityService.TakeScreenshotCallback {
+                    override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
+                        val buffer = result.hardwareBuffer
+                        val bitmap = try {
+                            if (buffer == null) {
+                                null
+                            } else {
+                                Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
+                                    ?.copy(Bitmap.Config.ARGB_8888, false)
+                            }
+                        } catch (_: Throwable) {
+                            null
+                        } finally {
+                            try {
+                                buffer?.close()
+                            } catch (_: Throwable) {
+                            }
+                        }
+                        callback(bitmap, if (bitmap == null) "Could not read the screen image" else null)
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        callback(null, "Screen capture failed (error $errorCode)")
+                    }
+                }
+            )
+        } catch (t: Throwable) {
+            callback(null, "Screen capture failed: ${t.message ?: t.javaClass.simpleName}")
+        }
+    }
+
+    fun performGlobal(action: String): Boolean = when (action) {
+        "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
+        "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
+        "recents" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+        "notifications" -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+        "screenshot" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
+        } else {
+            false
+        }
+        "screen_off" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+        } else {
+            false
+        }
+        else -> false
+    }
+
+    private fun walk(node: AccessibilityNodeInfo, visit: (AccessibilityNodeInfo) -> Unit) {
+        visit(node)
+        for (i in 0 until node.childCount) {
+            val child = try {
+                node.getChild(i)
+            } catch (_: Throwable) {
+                null
+            } ?: continue
+            walk(child, visit)
+        }
+    }
+}
