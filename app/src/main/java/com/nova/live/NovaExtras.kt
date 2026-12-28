@@ -260,37 +260,7 @@ object NovaExtras {
 
     fun dailyBriefing(context: Context, city: String): JSONObject {
         return try {
-            val cal = Calendar.getInstance()
-            val hour = cal.get(Calendar.HOUR_OF_DAY)
-            val greet = when (hour) {
-                in 4..11 -> "Good morning"
-                in 12..16 -> "Good afternoon"
-                in 17..20 -> "Good evening"
-                else -> "Good night"
-            }
-            val date = SimpleDateFormat("EEEE, d MMMM yyyy", Locale.US).format(cal.time)
-            val time = SimpleDateFormat("h:mm a", Locale.US).format(cal.time)
-            val sb = StringBuilder()
-            sb.append("$greet, Boss! Aaj $date, ${time}.\n")
-
-            val weather = WeatherTool.current(city.trim())
-            if (weather.optBoolean("ok")) {
-                sb.append("\nWEATHER\n").append(weather.optString("result")).append("\n")
-            }
-
-            batteryLine(context)?.let { sb.append("\n").append(it).append("\n") }
-
-            val notes = NoteStore.all(context)
-            if (notes.isNotEmpty()) {
-                val latest = notes.first().text.replace('\n', ' ').take(90)
-                sb.append("\nNOTES: ${notes.size} saved. Latest: $latest\n")
-            }
-
-            val headlines = news("", 5, "english")
-            if (headlines.optBoolean("ok")) {
-                sb.append("\nNEWS\n").append(headlines.optString("result")).append("\n")
-            }
-            ok(sb.toString().trim())
+            ok(Briefing.compose(context, city, includeNews = true))
         } catch (t: Throwable) {
             fail("Briefing failed: ${t.message ?: t.javaClass.simpleName}")
         }

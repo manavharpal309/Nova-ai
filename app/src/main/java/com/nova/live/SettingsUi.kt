@@ -1614,7 +1614,47 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
 
     private fun advancedContent(): LinearLayout {
         val box = box()
-        val updateCard = card(6)
+        val briefingCard = card(6)
+        briefingCard.addView(textTitle("Morning Briefing Agent"))
+        briefingCard.addView(textDesc("Roz set time par notification: aaj ka mausam, calendar events, reminders, habits/paani aur top news. Sab free — koi API key nahi."))
+        val briefingTimeField = plainField("Time 24-hour, e.g. 07:00", Briefing.configuredTime(activity))
+        val briefingCityField = plainField("City (khali = auto detect)", Briefing.configuredCity(activity))
+        briefingCard.addView(briefingTimeField)
+        briefingCard.addView(briefingCityField)
+        briefingCard.addView(toggle("Sirf weekdays (Mon-Fri)", "Weekend par briefing band rahegi", Prefs.KEY_BRIEFING_WEEKDAYS, false))
+        briefingCard.addView(toggle("News headlines shamil karo", "Briefing me top 5 news", Prefs.KEY_BRIEFING_NEWS, true))
+        briefingCard.addView(saveButton("Save & ON") {
+            val res = Briefing.enable(
+                activity,
+                briefingTimeField.text.toString(),
+                Prefs.get(activity).getBoolean(Prefs.KEY_BRIEFING_WEEKDAYS, false),
+                briefingCityField.text.toString(),
+                Prefs.get(activity).getBoolean(Prefs.KEY_BRIEFING_NEWS, true)
+            )
+            host.settingsToast(res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" })
+        })
+        val briefingBtns = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        briefingBtns.addView(NovaUi.softButton(activity, "Test now", NovaUi.accent, {
+            if (BriefingService.start(activity, test = true)) {
+                host.settingsToast("Briefing ban rahi hai — notification check karo")
+            } else {
+                host.settingsToast("Briefing start nahi hui")
+            }
+        }, 44), LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(5) })
+        briefingBtns.addView(NovaUi.softButton(activity, "OFF", NovaUi.violet, {
+            val res = Briefing.disable(activity)
+            host.settingsToast(res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" })
+        }, 44), LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(5) })
+        briefingCard.addView(briefingBtns)
+        box.addView(briefingCard)
+
+        val updateCard = card(12)
         updateCard.addView(textTitle("App Updater"))
         updateCard.addView(textDesc("Update feed JSON URL do (format: {\"versionCode\":127,\"versionName\":\"2.26\",\"url\":\"https://.../nova.apk\",\"notes\":\"...\",\"sha256\":\"optional\"}). Check karte hi naya APK download hoke install prompt khulega."))
         val feedField = plainField("https://example.com/nova-update.json", Updater.feedUrl(activity))

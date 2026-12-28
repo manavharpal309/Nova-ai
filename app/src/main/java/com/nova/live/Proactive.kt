@@ -94,7 +94,7 @@ object Proactive {
         }
     }
 
-    private fun cancelScheduleAlarm(ctx: Context, id: String) {
+    fun cancelScheduleAlarm(ctx: Context, id: String) {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val intent = Intent(ctx, AgentAlarmReceiver::class.java)
             .setAction(AgentAlarmReceiver.ACTION_SCHEDULE)
@@ -548,7 +548,24 @@ class AgentAlarmReceiver : BroadcastReceiver() {
                     }
                     list[idx] = item
                     AgentStore.saveSchedules(ctx, list)
-                    if (goal.isNotEmpty()) Proactive.fireGoal(ctx, goal, "schedule")
+                    if (item.optString("kind") == "briefing") {
+                        if (!BriefingService.start(ctx)) {
+                            val pending = goAsync()
+                            Thread {
+                                try {
+                                    Briefing.deliver(ctx)
+                                } catch (_: Throwable) {
+                                } finally {
+                                    try {
+                                        pending.finish()
+                                    } catch (_: Throwable) {
+                                    }
+                                }
+                            }.start()
+                        }
+                    } else if (goal.isNotEmpty()) {
+                        Proactive.fireGoal(ctx, goal, "schedule")
+                    }
                 }
                 ACTION_CHECK_TRIGGERS -> Proactive.checkBattery(ctx)
                 ACTION_FIRE_GOAL -> {

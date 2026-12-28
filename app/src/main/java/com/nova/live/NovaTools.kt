@@ -209,8 +209,21 @@ object NovaTools {
         .put(
             function(
                 "daily_briefing",
-                "Get a full daily briefing in one go: greeting with date and time, weather forecast, phone battery, saved notes summary, and top news headlines. Use when the user asks for a briefing, update, or 'aaj ka din kaisa hai'.",
+                "Get a full daily briefing in one go: greeting with date and time, weather forecast, today's calendar events, reminders, habits and water intake, phone battery, and top news headlines. Use when the user asks for a briefing, update, or 'aaj ka din kaisa hai'.",
                 JSONObject().put("city", prop("STRING", "Optional city name for weather; omit to auto-detect location"))
+            )
+        )
+        .put(
+            function(
+                "morning_briefing",
+                "Set up or control the Morning Briefing Agent. It runs in the background at a chosen time and sends a notification with today's weather, calendar events, reminders, habits/water, battery and top news — all free with no API key. Use action=on for 'morning briefing on karo', 'subah 7 baje briefing bhejo', 'roz subah update chahiye'; optional time HH:MM (24-hour, default 07:00), repeat daily or weekdays, city for weather, news true/false. Use action=off to stop, action=status to check settings and next run, action=test to send a briefing now.",
+                JSONObject()
+                    .put("action", prop("STRING", "status, on, off or test", listOf("status", "on", "off", "test")))
+                    .put("time", prop("STRING", "Briefing time in 24-hour HH:MM, default 07:00"))
+                    .put("repeat", prop("STRING", "daily or weekdays", listOf("daily", "weekdays")))
+                    .put("city", prop("STRING", "City for weather; empty or omit for auto-detect"))
+                    .put("news", prop("BOOLEAN", "Include top news headlines, default true")),
+                listOf("action")
             )
         )
         .put(
@@ -1001,7 +1014,7 @@ object ToolRunner {
 
     private val ASYNC_TOOLS = setOf(
         "get_weather", "screen_vision", "translate_screen",
-        "translate_text", "get_news", "daily_briefing",
+        "translate_text", "get_news", "daily_briefing", "morning_briefing",
         "web_fetch", "live_rates", "qr_code", "camera_vision",
         "agent_task", "agent_control", "swarm", "council", "web_search", "wait",
         "termux_check", "termux_run", "build_apk", "opencode",
@@ -1072,6 +1085,10 @@ object ToolRunner {
             }
             "daily_briefing" -> worker.execute {
                 val result = NovaExtras.dailyBriefing(appContext, args.optString("city").trim())
+                mainHandler.post { callback(result) }
+            }
+            "morning_briefing" -> worker.execute {
+                val result = Briefing.command(appContext, args)
                 mainHandler.post { callback(result) }
             }
             "web_fetch" -> worker.execute {
@@ -1260,6 +1277,7 @@ object ToolRunner {
                 args.optString("language").ifBlank { "english" }
             )
             "daily_briefing" -> NovaExtras.dailyBriefing(context, args.optString("city").trim())
+            "morning_briefing" -> Briefing.command(context, args)
             "convert_units" -> NovaExtras.convertUnits(
                 args.optDouble("value", Double.NaN),
                 args.optString("from"),

@@ -25,7 +25,7 @@ object ToolSelector {
             setOf("contacts", "add_contact", "call_log", "birthdays", "auto_reply"),
         Regex("""\b(reminders?|alarms?)\b""") to setOf("reminders_manage", "alarms_manage"),
         Regex("""\b(calendar|meeting|appointment|event)\b""") to setOf("calendar", "birthdays"),
-        Regex("""\b(news|samachar|khabar|headlines?|daily briefing|briefing)\b""") to setOf("get_news", "daily_briefing"),
+        Regex("""\b(news|samachar|khabar|headlines?|briefing|morning|subah)\b""") to setOf("get_news", "daily_briefing", "morning_briefing"),
         Regex("""\b(swarm|council|deep research|research|comparison|compare|brainstorm|essay|article|report|strategy|likho|likh do)\b""") to setOf("swarm", "council"),
         Regex("""\b(health|steps?|sleep|neend|heart rate|workouts?|exercise|dawai|medicine|doctor)\b""") to setOf("health_data", "habits"),
         Regex("""\b(habits?|aadat|paani|water|hydration)\b""") to setOf("habits"),
