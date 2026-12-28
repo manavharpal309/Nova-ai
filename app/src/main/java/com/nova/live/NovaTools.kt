@@ -673,6 +673,31 @@ object NovaTools {
         )
         .put(
             function(
+                "permission_audit",
+                "Audit installed apps' permissions and special access for privacy checks. action=summary gives high/medium/low risk counts and top risky apps; action=apps lists apps by risk (risk=notable|high|medium|low|all, limit, include_system); action=app shows one app's granted and denied permissions, special access and why it scored (package or name); action=permission lists apps holding a group (sms, call, contacts, location, camera, microphone, storage, calendar, accessibility, notifications, device_admin, overlay, install, usage, sensors, phone, settings, apps); action=specials shows accessibility, notification listener, device admin, overlay, unknown-app install and usage access holders. Use when the user asks which apps can read SMS, see location, use mic/camera, have accessibility or notification access, or wants an app permission risk audit.",
+                JSONObject()
+                    .put("action", prop("STRING", "summary, apps, app, permission or specials, default summary", listOf("summary", "apps", "app", "permission", "specials")))
+                    .put("risk", prop("STRING", "For action=apps: notable, high, medium, low or all, default notable", listOf("notable", "high", "medium", "low", "all")))
+                    .put("limit", prop("INTEGER", "For action=apps: max apps to list, 1 to 50, default 15"))
+                    .put("include_system", prop("BOOLEAN", "Include system apps, default false (true for action=app and specials)"))
+                    .put("package", prop("STRING", "Exact package name for action=app"))
+                    .put("name", prop("STRING", "App name to look up for action=app"))
+                    .put("permission", prop("STRING", "Permission group for action=permission: sms, call, contacts, location, camera, microphone, storage, calendar, accessibility, notifications, device_admin, overlay, install, usage, sensors, phone, settings, apps"))
+            )
+        )
+        .put(
+            function(
+                "phishing_scan",
+                "Check links for phishing and scam risk before opening them. action=scan checks url (or the clipboard link if url is empty); action=sms reads recent SMS links (needs READ_SMS permission) and flags risky ones with sender and date; action=clipboard checks links copied in the clipboard. Detects fake brand domains (paytm, sbi, hdfc, amazon, flipkart, google, etc.), URL shorteners, raw IP hosts, punycode/unicode lookalikes, '@' userinfo tricks, risky TLDs, pressure keywords, executable downloads and non-web schemes, and follows up to 5 redirects to the real destination (resolve_redirects=true). Returns verdict safe/suspicious/dangerous, risk_score 0-100, flags, final_url, redirects and advice. Use when the user asks 'ye link safe hai?', 'link check karo', 'phishing scan karo' or 'SMS me aaye link check karo'.",
+                JSONObject()
+                    .put("action", prop("STRING", "scan, sms or clipboard, default scan", listOf("scan", "sms", "clipboard")))
+                    .put("url", prop("STRING", "URL to check for action=scan; if empty, checks the clipboard"))
+                    .put("resolve_redirects", prop("BOOLEAN", "Follow redirects to find the real destination, default true"))
+                    .put("days", prop("INTEGER", "For action=sms: days of recent messages to scan, 1 to 90, default 7"))
+            )
+        )
+        .put(
+            function(
                 "wait",
                 "Wait for some seconds before the next action. Useful after opening an app, tapping something or while a page loads, before reading the screen again.",
                 JSONObject().put("seconds", prop("INTEGER", "Seconds to wait, 1 to 30, default 3"))
@@ -1348,7 +1373,7 @@ object ToolRunner {
         "pc_control", "smart_home", "memory_sync", "auto_reply", "birthdays",
         "habits", "doc_scan", "voice_guardian", "generate_image",
         "clipboard_ai", "macro_recorder", "file_manager", "pdf_image_toolkit",
-        "screenshot_ai", "share_inbox",
+        "screenshot_ai", "share_inbox", "permission_audit", "phishing_scan",
         "deep_research", "price_tracker", "page_monitor", "rss_digest",
         "summarize_link", "doc_chat"
     )
@@ -1509,6 +1534,10 @@ object ToolRunner {
             }
             "wait" -> worker.execute {
                 val result = AbilityTools.waitSeconds(args.optInt("seconds", 3))
+                mainHandler.post { callback(result) }
+            }
+            "permission_audit", "phishing_scan" -> worker.execute {
+                val result = SecurityTools.command(appContext, name, args)
                 mainHandler.post { callback(result) }
             }
             "termux_check" -> worker.execute {
@@ -1706,6 +1735,8 @@ object ToolRunner {
             )
             "share_text" -> AbilityTools.shareText(context, args.optString("text"))
             "list_apps" -> AbilityTools.listApps(context)
+            "permission_audit" -> fail("permission_audit must be called asynchronously")
+            "phishing_scan" -> fail("phishing_scan must be called asynchronously")
             "termux_job" -> TermuxTool.jobStatus(context, args)
             "termux_check" -> fail("termux_check must be called asynchronously")
             "termux_run" -> fail("termux_run must be called asynchronously")

@@ -11,6 +11,7 @@ object ToolSelector {
         "device_info", "device_action", "set_brightness", "volume_exact", "play_media", "navigate",
         "screen_text", "screen_vision", "translate_screen", "translate_text", "convert_units",
         "tap", "type_text", "swipe", "screenshot", "take_photo", "camera_vision", "list_apps",
+        "permission_audit", "phishing_scan",
         "save_note", "list_notes", "delete_note",
         "get_weather", "web_search", "web_fetch",
         "memory", "mood", "persona",
@@ -81,7 +82,11 @@ object ToolSelector {
             setOf("summarize_link", "web_fetch", "deep_research"),
         Regex("""\b(doc chat|document chat|pdf chat|chat with (?:this )?(?:pdf|document|file)|(?:pdf|document|file) se (?:sawal|pucho|poocho|baat)|is (?:pdf|document|file) (?:se|ka|ki)|ask (?:the )?(?:pdf|document|file)|(?:pdf|document) ka summary)\b""") to
             setOf("doc_chat", "read_file"),
-        Regex("""\b(screen ?time|phone usage|usage stats?)\b""") to setOf("screen_time")
+        Regex("""\b(screen ?time|phone usage|usage stats?)\b""") to setOf("screen_time"),
+        Regex("""\b(permission audit|privacy audit|app permissions?|permissions?|kaun se apps?|which apps?|kaun sa app|location access|mic access|camera access|dangerous permissions?|special access|accessibility access|notification access|device admin|overlay access|usage access|install unknown|sideload)\b""") to
+            setOf("permission_audit"),
+        Regex("""\b(phishing|scam link|fake link|suspicious link|link safe|safe link|link check|check (?:this )?link|is link|ye link|link scan|url scan|scan link|link.*sms|sms.*link|message.*link|link.*message|open karna safe|link ko check|link verify)\b""") to
+            setOf("phishing_scan", "read_sms")
     )
 
     fun select(query: String?): Set<String> {
