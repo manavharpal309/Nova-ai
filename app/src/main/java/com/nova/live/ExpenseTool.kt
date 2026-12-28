@@ -80,7 +80,14 @@ object ExpenseTool {
                 "list", "transactions" -> list(ctx, args)
                 "budget" -> budget(ctx, args)
                 "clear", "reset" -> clear(ctx)
-                else -> fail("action must be scan, summary, list, budget or clear")
+                "sub_add", "subscription_add" -> SubscriptionStore.add(ctx, args)
+                "sub_list", "subscriptions", "subs", "subscription_list" -> SubscriptionStore.list(ctx, args)
+                "sub_summary", "subscription_summary" -> SubscriptionStore.summary(ctx, args)
+                "sub_due", "sub_upcoming", "subscription_due" -> SubscriptionStore.due(ctx, args)
+                "sub_paid", "subscription_paid" -> SubscriptionStore.paid(ctx, args)
+                "sub_remove", "subscription_remove" -> SubscriptionStore.remove(ctx, args)
+                "sub_clear", "subscription_clear" -> SubscriptionStore.clear(ctx)
+                else -> fail("action must be scan, summary, list, budget, clear or sub_add, sub_list, sub_summary, sub_due, sub_paid, sub_remove, sub_clear")
             }
         } catch (t: Throwable) {
             fail("Expenses failed: ${t.message ?: t.javaClass.simpleName}")
@@ -276,6 +283,8 @@ object ExpenseTool {
                 sb.append("Budget over by: ").append(money(-remaining))
             }
         }
+        val subLine = SubscriptionStore.briefLine(ctx)
+        if (subLine.isNotEmpty()) sb.append('\n').append(subLine)
         return ok(sb.toString().trim())
     }
 

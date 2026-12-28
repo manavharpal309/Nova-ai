@@ -50,10 +50,16 @@ object TermuxTool {
     private const val TERMUX_HOME = "/data/data/com.termux/files/home"
     private const val BUILD_SCRIPT = TERMUX_HOME + "/nova/build-apk.sh"
     private const val OPENCODE_BIN = TERMUX_BIN + "/opencode"
+    private const val JOBS_DIR = TERMUX_HOME + "/.nova/jobs"
+    private const val SETSID_BIN = TERMUX_BIN + "/setsid"
+    private const val TAIL_BIN = TERMUX_BIN + "/tail"
 
     private const val BUILD_WAIT_MS = 900_000L
     private const val CHECK_WAIT_MS = 25_000L
     private const val OPENCODE_WAIT_MS = 480_000L
+    private const val QUICK_WAIT_MS = 20_000L
+    private const val MAX_JOBS_KEPT = 30
+    private const val LOG_TAIL_DEFAULT = 200
 
     private const val EXTERNAL_APPS_HINT =
         "Termux me allow-external-apps on nahi hai. Termux me ye chalao: " +
@@ -69,13 +75,18 @@ object TermuxTool {
         val kind: String,
         val label: String,
         val shownCommand: String,
-        val startedAt: Long
+        val startedAt: Long,
+        val command: String = "",
+        val workdir: String = TERMUX_HOME,
+        val tracked: Boolean = true
     ) {
         val latch = CountDownLatch(1)
         @Volatile
         var parsed: JSONObject? = null
         @Volatile
         var finishedAt: Long? = null
+        @Volatile
+        var stopped: Boolean = false
     }
 
     private val nextId = AtomicInteger(2000)
@@ -117,6 +128,152 @@ object TermuxTool {
     }
 
     private fun shq(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
+    private fun jobOutLog(id: Int): String = "$JOBS_DIR/$id.out.log"
+    private fun jobErrLog(id: Int): String = "$JOBS_DIR/$id.err.log"
+    private fun jobPidFile(id: Int): String = "$JOBS_DIR/$id.pid"
+    private fun jobExitFile(id: Int): String = "$JOBS_DIR/$id.exit"
+
+    private fun wrapCommand(id: Int, command: String): String {
+        val out = shq(jobOutLog(id))
+        val err = shq(jobErrLog(id))
+        val pid = shq(jobPidFile(id))
+        val exit = shq(jobExitFile(id))
+        return "JOB_DIR=${shq(JOBS_DIR)}; mkdir -p \"\$JOB_DIR\"; " +
+            "OUT=$out; ERR=$err; PIDF=$pid; EXITF=$exit; " +
+            "rm -f \"\$EXITF\" \"\$OUT\" \"\$ERR\" \"\$PIDF\"; " +
+            "SETSID=${shq(SETSID_BIN)}; [ -x \"\$SETSID\" ] || SETSID=setsid; " +
+            "\"\$SETSID\" --wait bash -c 'echo \$\$ > \"\$0\"; exec bash -c \"\$1\"' \"\$PIDF\" ${shq(command)} >\"\$OUT\" 2>\"\$ERR\" & " +
+            "CHILD=\$!; wait \"\$CHILD\"; CODE=\$?; echo \"\$CODE\" > \"\$EXITF\"; rm -f \"\$PIDF\"; cat \"\$OUT\"; cat \"\$ERR\" >&2; exit \$CODE"
+    }
+
+    private var registryLoaded = false
+
+    private fun ensureLoaded(ctx: Context) {
+        if (registryLoaded) return
+        registryLoaded = true
+        loadRegistry(ctx)
+    }
+
+    private fun parsedFromEntry(e: JSONObject): JSONObject {
+        val id = e.optInt("id", 0)
+        val kind = e.optString("kind", "run")
+        val out = JSONObject()
+            .put("ok", e.optBoolean("ok", false))
+            .put("completed", true)
+            .put("job_id", id)
+            .put("kind", kind)
+        val result = e.optString("result", "")
+        val error = e.optString("error", "")
+        if (result.isNotEmpty()) out.put("result", result)
+        if (error.isNotEmpty()) out.put("error", error)
+        if (e.optBoolean("stopped", false)) out.put("stopped", true)
+        if (kind == "build") {
+            for (k in listOf("apk_path", "version_name", "version_code", "build_status", "apk_size_bytes", "apk_sha256", "log_path")) {
+                if (e.has(k)) out.put(k, e.opt(k))
+            }
+        }
+        return out
+    }
+
+    private fun loadRegistry(ctx: Context) {
+        val raw = try {
+            Prefs.get(ctx).getString(Prefs.KEY_TERMUX_JOBS, "[]")
+        } catch (_: Throwable) {
+            "[]"
+        }
+        val arr = try {
+            JSONArray(raw ?: "[]")
+        } catch (_: Throwable) {
+            JSONArray()
+        }
+        val restored = ArrayList<Job>()
+        for (i in 0 until arr.length()) {
+            val e = arr.optJSONObject(i) ?: continue
+            val id = e.optInt("id", 0)
+            if (id <= 0 || jobs.containsKey(id)) continue
+            val kind = e.optString("kind", "run")
+            val job = Job(
+                id,
+                kind,
+                e.optString("label", ""),
+                e.optString("shown", ""),
+                e.optLong("startedAt", 0L),
+                e.optString("command", ""),
+                e.optString("workdir", TERMUX_HOME).ifBlank { TERMUX_HOME },
+                true
+            )
+            job.latch.countDown()
+            job.finishedAt = e.optLong("finishedAt", 0L).takeIf { it > 0L }
+            job.stopped = e.optBoolean("stopped", false)
+            val parsed = parsedFromEntry(e)
+            val wasRunning = e.optString("status", "finished") == "running" || job.finishedAt == null
+            if (wasRunning) {
+                parsed.put("ok", false)
+                parsed.put("stale", true)
+                parsed.put(
+                    "error",
+                    "Nova restart ho gaya tha; job #$id ka result link toot gaya. Logs ke liye termux_job action=logs job_id=$id, " +
+                        "band karne ke liye action=stop, dobara chalane ke liye action=restart use karo."
+                )
+            }
+            job.parsed = parsed
+            jobs[id] = job
+            restored.add(job)
+            while (true) {
+                val cur = nextId.get()
+                if (id <= cur || nextId.compareAndSet(cur, id)) break
+            }
+        }
+        if (restored.isNotEmpty()) {
+            synchronized(order) {
+                for (job in restored.sortedBy { it.startedAt }) {
+                    if (!order.contains(job.id)) order.addLast(job.id)
+                }
+            }
+        }
+    }
+
+    private fun persistJob(ctx: Context, job: Job) {
+        if (!job.tracked) return
+        try {
+            val sp = Prefs.get(ctx)
+            val arr = try {
+                JSONArray(sp.getString(Prefs.KEY_TERMUX_JOBS, "[]") ?: "[]")
+            } catch (_: Throwable) {
+                JSONArray()
+            }
+            val entry = JSONObject()
+                .put("id", job.id)
+                .put("kind", job.kind)
+                .put("label", job.label)
+                .put("command", job.command.take(4000))
+                .put("workdir", job.workdir)
+                .put("shown", job.shownCommand)
+                .put("startedAt", job.startedAt)
+                .put("finishedAt", job.finishedAt ?: 0L)
+                .put("status", if (job.latch.count == 0L) "finished" else "running")
+                .put("stopped", job.stopped)
+            job.parsed?.let { p ->
+                entry.put("ok", p.optBoolean("ok", false))
+                entry.put("result", p.optString("result", "").take(8000))
+                entry.put("error", p.optString("error", "").take(4000))
+                for (k in listOf("apk_path", "version_name", "version_code", "build_status", "apk_size_bytes", "apk_sha256", "log_path")) {
+                    if (p.has(k)) entry.put(k, p.opt(k))
+                }
+            }
+            val out = JSONArray()
+            out.put(entry)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (o.optInt("id", 0) == job.id) continue
+                out.put(o)
+                if (out.length() >= MAX_JOBS_KEPT) break
+            }
+            sp.edit().putString(Prefs.KEY_TERMUX_JOBS, out.toString()).apply()
+        } catch (_: Throwable) {
+        }
+    }
 
     private fun stripAnsi(text: String): String =
         text.replace(Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]"), "")
@@ -186,18 +343,30 @@ object TermuxTool {
     }
 
     // Called by TermuxResultReceiver when Termux returns the background command result.
-    fun deliver(jobId: Int, resultBundle: Bundle?) {
+    fun deliver(ctx: Context?, jobId: Int, resultBundle: Bundle?) {
         val job = jobs[jobId] ?: return
         if (job.latch.count == 0L) return
         val raw = parseBundle(resultBundle)
-        job.parsed = when (job.kind) {
+        val parsed = when (job.kind) {
             "build" -> normalizeBuild(job, raw)
             "check" -> normalizeCheck(job, raw)
             "opencode" -> normalizeOpencode(job, raw)
             else -> normalizeRun(job, raw)
         }
+        job.parsed = if (job.stopped) {
+            JSONObject()
+                .put("ok", false)
+                .put("stopped", true)
+                .put("completed", true)
+                .put("job_id", job.id)
+                .put("kind", job.kind)
+                .put("error", "Job #${job.id} ko stop kar diya gaya.")
+        } else {
+            parsed
+        }
         job.finishedAt = System.currentTimeMillis()
         job.latch.countDown()
+        if (ctx != null) persistJob(ctx, job)
     }
 
     private fun normalizeCheck(job: Job, raw: JSONObject): JSONObject {
@@ -421,30 +590,36 @@ object TermuxTool {
         label: String,
         command: String,
         workdir: String,
-        shownCommand: String
+        shownCommand: String,
+        track: Boolean = true,
+        wrap: Boolean = true
     ): Pair<Job?, JSONObject?> {
         val app = ctx.applicationContext
+        ensureLoaded(app)
         if (!isInstalled(app)) return null to notInstalledError()
         if (!hasPermission(app)) return null to permissionError()
 
         val id = nextId.incrementAndGet()
-        val job = Job(id, kind, label.take(120), shownCommand.take(300), System.currentTimeMillis())
+        val job = Job(id, kind, label.take(120), shownCommand.take(300), System.currentTimeMillis(), command, workdir, track)
         jobs[id] = job
-        synchronized(order) {
-            order.addLast(id)
-            if (order.size > 40) {
-                val it = order.iterator()
-                while (it.hasNext() && order.size > 30) {
-                    val oldId = it.next()
-                    val old = jobs[oldId]
-                    if (old == null || old.latch.count == 0L) {
-                        jobs.remove(oldId)
-                        it.remove()
+        if (track) {
+            synchronized(order) {
+                order.addLast(id)
+                if (order.size > 40) {
+                    val it = order.iterator()
+                    while (it.hasNext() && order.size > 30) {
+                        val oldId = it.next()
+                        val old = jobs[oldId]
+                        if (old == null || old.latch.count == 0L) {
+                            jobs.remove(oldId)
+                            it.remove()
+                        }
                     }
                 }
             }
         }
 
+        val launchCommand = if (wrap) wrapCommand(id, command) else command
         val resultIntent = Intent(app, TermuxResultReceiver::class.java).apply {
             action = ACTION_RESULT
             putExtra(EXTRA_RESULT_JOB_ID, id)
@@ -459,7 +634,7 @@ object TermuxTool {
             setClassName(TERMUX_PKG, RUN_COMMAND_SERVICE)
             action = ACTION_RUN_COMMAND
             putExtra(EXTRA_COMMAND_PATH, TERMUX_BASH)
-            putExtra(EXTRA_ARGUMENTS, arrayOf("-c", command))
+            putExtra(EXTRA_ARGUMENTS, arrayOf("-c", launchCommand))
             putExtra(EXTRA_WORKDIR, workdir)
             putExtra(EXTRA_BACKGROUND, true)
             putExtra(EXTRA_SESSION_ACTION, "0")
@@ -477,6 +652,7 @@ object TermuxTool {
                     throw e
                 }
             }
+            if (track) persistJob(app, job)
             job to null
         } catch (t: Throwable) {
             jobs.remove(id)
@@ -612,7 +788,171 @@ object TermuxTool {
             )
     }
 
-    fun jobStatus(args: JSONObject): JSONObject {
+    private fun execQuick(ctx: Context, command: String, timeoutMs: Long = QUICK_WAIT_MS): JSONObject? {
+        val (job, err) = start(
+            ctx,
+            "quick",
+            "Internal Termux job",
+            command,
+            TERMUX_HOME,
+            "internal",
+            track = false,
+            wrap = false
+        )
+        if (job == null) return err ?: fail("Termux quick command start nahi ho saka")
+        val result = await(job, timeoutMs)
+        jobs.remove(job.id)
+        return result ?: JSONObject().put("ok", false).put("error", "Termux ne ${timeoutMs / 1000}s me jawab nahi diya.")
+    }
+
+    private fun findJob(args: JSONObject): Pair<Job?, JSONObject?> {
+        var id = args.optInt("job_id", 0)
+        if (id <= 0) id = synchronized(order) { order.lastOrNull() ?: 0 }
+        if (id <= 0) return null to fail("Abhi koi Termux job nahi hai. termux_job action=list se jobs dekho.")
+        val job = jobs[id]
+            ?: return null to fail("Job $id nahi mila. termux_job action=list se jobs dekho.")
+        return job to null
+    }
+
+    private fun jobLogs(ctx: Context, job: Job, lines: Int): JSONObject {
+        val tailLines = lines.coerceIn(10, 1000)
+        val tail = shq(TAIL_BIN)
+        val outPath = shq(jobOutLog(job.id))
+        val errPath = shq(jobErrLog(job.id))
+        val pidPath = shq(jobPidFile(job.id))
+        val exitPath = shq(jobExitFile(job.id))
+        val command = "OUT=$outPath; ERR=$errPath; PIDF=$pidPath; EXITF=$exitPath; " +
+            "if [ ! -f \"\$OUT\" ] && [ ! -f \"\$ERR\" ]; then echo NOVA_JOB_NO_LOG; exit 0; fi; " +
+            "echo '--- status ---'; " +
+            "if [ -f \"\$PIDF\" ]; then echo \"running (pid=\$(cat \"\$PIDF\"))\"; " +
+            "elif [ -f \"\$EXITF\" ]; then echo \"finished (exit=\$(cat \"\$EXITF\"))\"; " +
+            "else echo 'unknown (pid/exit file nahi mila)'; fi; " +
+            "echo '--- stdout (last $tailLines lines) ---'; [ -f \"\$OUT\" ] && $tail -n $tailLines \"\$OUT\"; " +
+            "echo '--- stderr (last $tailLines lines) ---'; [ -f \"\$ERR\" ] && $tail -n $tailLines \"\$ERR\"; exit 0"
+        val res = execQuick(ctx, command, 25_000L)
+        val stdout = res?.optString("stdout", "").orEmpty()
+        if (stdout.contains("NOVA_JOB_NO_LOG")) {
+            val p = job.parsed
+            if (p != null && !p.optBoolean("stale", false)) {
+                val saved = p.optString("result", "").ifEmpty { p.optString("error", "") }
+                return JSONObject()
+                    .put("ok", true)
+                    .put("job_id", job.id)
+                    .put("kind", job.kind)
+                    .put("log_path", jobOutLog(job.id))
+                    .put("result", "Log file nahi mila (job purane version ka ho sakta hai). Saved result:\n" + saved.take(6000))
+            }
+            return fail("Job #${job.id} ka log file nahi mila (Termux me $JOBS_DIR check karo).")
+        }
+        if (res == null || !res.optBoolean("ok", false)) {
+            val e = res?.optString("error", "").orEmpty().ifBlank { "Termux logs read nahi kar saka." }
+            return fail(e)
+        }
+        return JSONObject()
+            .put("ok", true)
+            .put("job_id", job.id)
+            .put("kind", job.kind)
+            .put("label", job.label)
+            .put("log_path", jobOutLog(job.id))
+            .put("err_log_path", jobErrLog(job.id))
+            .put("result", stdout.trim().take(12000))
+    }
+
+    private fun stopJob(ctx: Context, job: Job): JSONObject {
+        val stale = job.parsed?.optBoolean("stale", false) == true
+        val running = job.latch.count > 0L
+        if (!running && !stale) {
+            return ok("Job #${job.id} (${job.kind}) already finished hai; kuch chal nahi raha tha.")
+        }
+        val pidPath = shq(jobPidFile(job.id))
+        val command = "PIDF=$pidPath; " +
+            "if [ ! -f \"\$PIDF\" ]; then echo NOVA_JOB_NO_PID; exit 0; fi; " +
+            "PID=\$(cat \"\$PIDF\" 2>/dev/null); " +
+            "if [ -z \"\$PID\" ]; then echo NOVA_JOB_NO_PID; exit 0; fi; " +
+            "kill -TERM -- -\$PID 2>/dev/null || kill -TERM \"\$PID\" 2>/dev/null; sleep 1; " +
+            "kill -KILL -- -\$PID 2>/dev/null || kill -KILL \"\$PID\" 2>/dev/null; echo \"NOVA_JOB_STOPPED:\$PID\""
+        val res = execQuick(ctx, command, 25_000L)
+        val stdout = res?.optString("stdout", "").orEmpty()
+        val noPid = stdout.contains("NOVA_JOB_NO_PID")
+        if (running) {
+            job.stopped = true
+            job.parsed = JSONObject()
+                .put("ok", false)
+                .put("stopped", true)
+                .put("completed", true)
+                .put("job_id", job.id)
+                .put("kind", job.kind)
+                .put("error", "Job #${job.id} ko stop kar diya gaya.")
+            job.finishedAt = System.currentTimeMillis()
+            job.latch.countDown()
+        } else if (stale && !noPid) {
+            job.stopped = true
+            job.parsed = JSONObject()
+                .put("ok", false)
+                .put("stopped", true)
+                .put("completed", true)
+                .put("job_id", job.id)
+                .put("kind", job.kind)
+                .put("error", "Purana job #${job.id} stop kar diya gaya.")
+            job.finishedAt = System.currentTimeMillis()
+        }
+        persistJob(ctx, job)
+        val message = if (noPid) {
+            "Job #${job.id} ke liye koi running process nahi mila (already finish ho chuka hai)."
+        } else {
+            "Job #${job.id} stop kar diya gaya."
+        }
+        return JSONObject()
+            .put("ok", true)
+            .put("job_id", job.id)
+            .put("kind", job.kind)
+            .put("stopped", !noPid)
+            .put("result", message)
+    }
+
+    private fun restartJob(ctx: Context, args: JSONObject, job: Job): JSONObject {
+        if (job.command.isBlank()) {
+            return fail("Job #${job.id} ka command saved nahi hai (purana job ho sakta hai); restart nahi ho sakta.")
+        }
+        val stale = job.parsed?.optBoolean("stale", false) == true
+        if (job.latch.count > 0L || stale) stopJob(ctx, job)
+        val (newJob, err) = start(
+            ctx,
+            job.kind,
+            job.label,
+            job.command,
+            job.workdir.ifBlank { TERMUX_HOME },
+            job.shownCommand
+        )
+        if (newJob == null) return err ?: fail("Job #${job.id} restart nahi ho saka")
+        val waitSec = args.optInt("wait_seconds", 0).coerceIn(0, 120)
+        if (waitSec > 0) await(newJob, waitSec * 1000L)
+        if (newJob.latch.count == 0L) {
+            val parsed = newJob.parsed
+            val out = if (parsed != null) {
+                JSONObject(parsed.toString())
+            } else {
+                JSONObject().put("ok", false).put("error", "Job finished without result")
+            }
+            out.put("job_id", newJob.id)
+            out.put("kind", newJob.kind)
+            out.put("completed", true)
+            out.put("restarted_from", job.id)
+            return out
+        }
+        return JSONObject()
+            .put("ok", true)
+            .put("pending", true)
+            .put("completed", false)
+            .put("job_id", newJob.id)
+            .put("kind", newJob.kind)
+            .put("label", newJob.label)
+            .put("restarted_from", job.id)
+            .put("result", "Job #${job.id} restart ho gaya (naya job_id=${newJob.id}). Status ke liye termux_job action=status job_id=${newJob.id}, logs ke liye action=logs use karo.")
+    }
+
+    fun jobStatus(ctx: Context, args: JSONObject): JSONObject {
+        ensureLoaded(ctx)
         val action = args.optString("action").trim().lowercase().ifEmpty { "status" }
         if (action == "list") {
             val snapshot = synchronized(order) { order.toList() }
@@ -622,11 +962,18 @@ object TermuxTool {
             for (jid in snapshot.asReversed().take(15)) {
                 val job = jobs[jid] ?: continue
                 val done = job.latch.count == 0L
+                val stale = job.parsed?.optBoolean("stale", false) == true
+                val status = when {
+                    !done -> "running"
+                    stale -> "stale"
+                    else -> "finished"
+                }
                 val item = JSONObject()
                     .put("job_id", job.id)
                     .put("kind", job.kind)
                     .put("label", job.label)
-                    .put("status", if (done) "finished" else "running")
+                    .put("status", status)
+                    .put("log_path", jobOutLog(job.id))
                 val parsed = job.parsed
                 if (done && parsed != null) {
                     item.put("ok", parsed.optBoolean("ok"))
@@ -638,7 +985,7 @@ object TermuxTool {
                 }
                 list.put(item)
                 sb.append("\n- #").append(job.id).append(" ").append(job.kind).append(" (")
-                    .append(if (done) "finished" else "running").append("): ")
+                    .append(status).append("): ")
                     .append(job.label.take(70))
             }
             return JSONObject()
@@ -646,12 +993,16 @@ object TermuxTool {
                 .put("result", sb.toString())
                 .put("jobs", list)
         }
-        var id = args.optInt("job_id", 0)
-        if (id <= 0) {
-            id = synchronized(order) { order.lastOrNull() ?: 0 }
+        val (job, jobErr) = findJob(args)
+        if (job == null) return jobErr ?: fail("Job nahi mila")
+        when (action) {
+            "logs", "log" -> return jobLogs(ctx, job, args.optInt("lines", LOG_TAIL_DEFAULT))
+            "stop", "cancel", "kill" -> return stopJob(ctx, job)
+            "restart", "rerun", "retry" -> return restartJob(ctx, args, job)
+            "status" -> {
+            }
+            else -> return fail("Unknown termux_job action: $action. Use status, list, logs, stop or restart.")
         }
-        val job = jobs[id]
-            ?: return fail("Job $id nahi mila. termux_job action=list se jobs dekho.")
         if (job.latch.count > 0L) {
             val waitSec = args.optInt("wait_seconds", 0).coerceIn(0, 120)
             if (waitSec > 0) {
@@ -668,13 +1019,19 @@ object TermuxTool {
                 .put("kind", job.kind)
                 .put("label", job.label)
                 .put("elapsed_ms", elapsed)
-                .put("result", "Job #${job.id} (${job.kind}) abhi bhi chal raha hai (${elapsed / 1000}s). Abhi success mat bolo; thodi der baad phir poochho.")
+                .put("log_path", jobOutLog(job.id))
+                .put("result", "Job #${job.id} (${job.kind}) abhi bhi chal raha hai (${elapsed / 1000}s). Abhi success mat bolo; thodi der baad phir poochho. Logs ke liye termux_job action=logs job_id=${job.id}, rokne ke liye action=stop use karo.")
         }
         val parsed = job.parsed
-        val out = if (parsed != null) JSONObject(parsed.toString()) else JSONObject().put("ok", false).put("error", "Job finished without result")
+        val out = if (parsed != null) {
+            JSONObject(parsed.toString())
+        } else {
+            JSONObject().put("ok", false).put("error", "Job finished without result")
+        }
         out.put("job_id", job.id)
         out.put("kind", job.kind)
         out.put("completed", true)
+        out.put("log_path", jobOutLog(job.id))
         return out
     }
 }
@@ -689,6 +1046,6 @@ class TermuxResultReceiver : BroadcastReceiver() {
         } catch (_: Throwable) {
             null
         }
-        TermuxTool.deliver(jobId, bundle)
+        TermuxTool.deliver(context.applicationContext, jobId, bundle)
     }
 }

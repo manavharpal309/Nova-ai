@@ -708,11 +708,12 @@ object NovaTools {
         .put(
             function(
                 "termux_job",
-                "Check the status/result of a Termux job started by build_apk, termux_run or opencode. action=status (default) returns the result for job_id (or the latest job if job_id is omitted); action=list shows recent jobs. Use wait_seconds=60 to wait up to 60s for a running job to finish before replying. Use this to poll when build_apk, termux_run or opencode returned pending=true.",
+                "Manage long-running Termux jobs started by build_apk, termux_run or opencode. action=status (default) returns the result for job_id (or the latest job if omitted); action=list shows recent jobs (including jobs from before an app restart); action=logs with job_id and optional lines (10-1000, default 200) returns the live stdout/stderr log tail and run status; action=stop kills the running job process; action=restart stops it if needed and re-runs the same command as a new job_id (optional wait_seconds 0-120). Use wait_seconds=60 with status to wait for a running job to finish before replying. Use this to poll when build_apk, termux_run or opencode returned pending=true, to read logs of a long job, or when the user asks to stop/restart a job.",
                 JSONObject()
-                    .put("action", prop("STRING", "status or list, default status", listOf("status", "list")))
+                    .put("action", prop("STRING", "status, list, logs, stop or restart, default status", listOf("status", "list", "logs", "stop", "restart")))
                     .put("job_id", prop("INTEGER", "Job id returned by build_apk, termux_run or opencode; omit for the latest job"))
                     .put("wait_seconds", prop("INTEGER", "Wait up to 0-120 seconds for a running job to finish, default 0"))
+                    .put("lines", prop("INTEGER", "How many log lines for action=logs, 10 to 1000, default 200"))
             )
         )
         .put(
@@ -939,15 +940,20 @@ object NovaTools {
         .put(
             function(
                 "expenses",
-                "Track the user's expenses from bank/UPI SMS and answer money questions. action=scan parses recent SMS into transactions, action=summary with period (today/week/month/year/all) shows spent, received, category breakdown and budget status, action=list shows transactions, action=budget with amount sets monthly budget, action=clear deletes history. Requires SMS read permission for scan. Use for 'is mahine kitna kharch hua', 'expenses check karo', 'budget set karo'.",
+                "Track the user's expenses from bank/UPI SMS plus their recurring subscriptions, and answer money questions. Expense actions: action=scan parses recent SMS into transactions, action=summary with period (today/week/month/year/all) shows spent, received, category breakdown, budget and subscription totals, action=list shows transactions, action=budget with amount sets monthly budget, action=clear deletes expense history. Subscription actions: action=sub_add with name, amount, cycle (weekly/monthly/quarterly/halfyearly/yearly), optional next_due (YYYY-MM-DD, day 1-31, today, tomorrow) and reminder_days adds or updates a subscription; action=sub_list lists subscriptions with monthly/yearly totals; action=sub_summary shows totals and overdue counts; action=sub_due with days (default 7) lists upcoming bills; action=sub_paid with id or name marks it paid and advances next_due; action=sub_remove removes it; action=sub_clear removes all subscriptions. Requires SMS read permission only for scan. Use for 'is mahine kitna kharch hua', 'expenses check karo', 'budget set karo', 'Netflix 649 monthly subscription add karo', 'mere subscriptions dikhao', 'kaun sa subscription due hai'.",
                 JSONObject()
-                    .put("action", prop("STRING", "scan, summary, list, budget or clear, default summary", listOf("scan", "summary", "list", "budget", "clear")))
+                    .put("action", prop("STRING", "scan, summary, list, budget, clear, sub_add, sub_list, sub_summary, sub_due, sub_paid, sub_remove or sub_clear, default summary", listOf("scan", "summary", "list", "budget", "clear", "sub_add", "sub_list", "sub_summary", "sub_due", "sub_paid", "sub_remove", "sub_clear")))
                     .put("period", prop("STRING", "today, week, month, year or all, default month", listOf("today", "week", "month", "year", "all")))
-                    .put("amount", prop("NUMBER", "Monthly budget amount for action=budget, 0 removes budget"))
+                    .put("amount", prop("NUMBER", "Monthly budget amount for action=budget, or subscription amount for action=sub_add"))
                     .put("type", prop("STRING", "Filter for list: debit or credit", listOf("debit", "credit")))
                     .put("category", prop("STRING", "Optional category filter for list"))
-                    .put("limit", prop("INTEGER", "How many transactions for list, default 15, max 50"))
-                    .put("days", prop("INTEGER", "How many recent days of SMS to scan, default 45"))
+                    .put("limit", prop("INTEGER", "How many transactions for list (default 15, max 50) or subscriptions for sub_list (default 30)"))
+                    .put("days", prop("INTEGER", "How many recent days of SMS to scan (default 45) or upcoming days for sub_due (default 7)"))
+                    .put("name", prop("STRING", "Subscription name for sub_add, sub_paid or sub_remove, e.g. Netflix"))
+                    .put("cycle", prop("STRING", "Billing cycle for sub_add: weekly, monthly, quarterly, halfyearly or yearly", listOf("weekly", "monthly", "quarterly", "halfyearly", "yearly")))
+                    .put("next_due", prop("STRING", "Next due date for sub_add: YYYY-MM-DD, day 1-31, today or tomorrow"))
+                    .put("reminder_days", prop("INTEGER", "Days before due to start reminding for sub_add, 0 to 30, default 3"))
+                    .put("id", prop("STRING", "Subscription id for sub_paid/sub_remove, e.g. sub1a2b3c4d"))
             )
         )
         .put(
@@ -1700,7 +1706,7 @@ object ToolRunner {
             )
             "share_text" -> AbilityTools.shareText(context, args.optString("text"))
             "list_apps" -> AbilityTools.listApps(context)
-            "termux_job" -> TermuxTool.jobStatus(args)
+            "termux_job" -> TermuxTool.jobStatus(context, args)
             "termux_check" -> fail("termux_check must be called asynchronously")
             "termux_run" -> fail("termux_run must be called asynchronously")
             "build_apk" -> fail("build_apk must be called asynchronously")

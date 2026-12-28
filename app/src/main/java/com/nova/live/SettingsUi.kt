@@ -1225,7 +1225,7 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
         termux.addView(textDesc(when {
             !installed -> "Termux app installed nahi hai. Pehle Termux install karo, phir yahan permission do."
             !allowed -> "Termux installed hai, par Nova ko RUN_COMMAND permission nahi mili."
-            else -> "Termux installed hai aur RUN_COMMAND permission on hai. termux_run, build_apk aur opencode kaam karenge."
+            else -> "Termux installed hai aur RUN_COMMAND permission on hai. termux_run, build_apk aur opencode kaam karenge. Long jobs ke logs, stop aur restart ke liye Nova se bolo: \"job logs dikhao\", \"job stop karo\" ya \"job restart karo\"."
         }))
         termux.addView(actionRow("bolt", NovaUi.amber, "Termux permission", "Nova ko Termux me commands chalane do (RUN_COMMAND)", {
             host.settingsPermission("termux")
@@ -1485,7 +1485,13 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
 
         val expCard = card(12)
         expCard.addView(textTitle("Expense Budget"))
-        expCard.addView(textDesc("Monthly kharch ki limit. 0 ya khali = budget off. Expenses scan karne ke liye Nova se bolo: \"expenses scan karo\"."))
+        expCard.addView(textDesc("Monthly kharch ki limit. 0 ya khali = budget off. Expenses scan karne ke liye Nova se bolo: \"expenses scan karo\". Subscriptions track karne ke liye bolo: \"Netflix 649 monthly subscription add karo\", \"mere subscriptions dikhao\", \"kaun sa subscription due hai\"."))
+        val subBrief = SubscriptionStore.briefLine(activity)
+        if (subBrief.isNotEmpty()) {
+            expCard.addView(textDesc(subBrief).apply {
+                setPadding(0, dp(6), 0, 0)
+            })
+        }
         val budgetField = plainField(
             "Monthly budget, e.g. 15000",
             Prefs.expenseBudget(activity).let { if (it > 0) it.toString() else "" },

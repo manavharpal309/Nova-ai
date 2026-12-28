@@ -43,7 +43,7 @@ object ToolSelector {
         Regex("""\b(swarm|council|deep research|research|comparison|compare|brainstorm|essay|article|report|strategy|likho|likh do)\b""") to setOf("swarm", "council"),
         Regex("""\b(health|steps?|sleep|neend|heart rate|workouts?|exercise|dawai|medicine|doctor)\b""") to setOf("health_data", "habits"),
         Regex("""\b(habits?|aadat|paani|water|hydration)\b""") to setOf("habits"),
-        Regex("""\b(expenses?|kharcha|paise?|paisa|bill|budget|upi|payment|recharge|subscriptions?|transactions?)\b""") to setOf("expenses"),
+        Regex("""\b(expenses?|kharcha|paise?|paisa|bill|budget|upi|payment|recharge|subscriptions?|subs?|transactions?|renewals?|renew|netflix|spotify|prime|ott|premium)\b""") to setOf("expenses"),
         Regex("""\b(stocks?|share market|crypto|bitcoin|gold|silver|dollar|currency|exchange rate|live rates?)\b""") to setOf("live_rates", "expenses"),
         Regex("""\b(files?|folders?|pdf|documents?|docs?|scan|kagaz)\b""") to setOf("list_files", "read_file", "doc_scan"),
         Regex("""\b(gallery|photos?|videos?|media|pictures?|tasveer)\b""") to setOf("media_gallery", "list_files", "read_file"),
