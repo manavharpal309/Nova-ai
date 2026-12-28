@@ -563,6 +563,22 @@ class AgentAlarmReceiver : BroadcastReceiver() {
                                 }
                             }.start()
                         }
+                    } else if (item.optString("kind") == "routine") {
+                        val rid = item.optString("id")
+                        if (!RoutineService.start(ctx, rid)) {
+                            val pending = goAsync()
+                            Thread {
+                                try {
+                                    Routine.runRoutine(ctx, rid)
+                                } catch (_: Throwable) {
+                                } finally {
+                                    try {
+                                        pending.finish()
+                                    } catch (_: Throwable) {
+                                    }
+                                }
+                            }.start()
+                        }
                     } else if (goal.isNotEmpty()) {
                         Proactive.fireGoal(ctx, goal, "schedule")
                     }

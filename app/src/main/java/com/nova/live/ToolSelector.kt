@@ -14,7 +14,8 @@ object ToolSelector {
         "save_note", "list_notes", "delete_note",
         "get_weather", "web_search", "web_fetch",
         "memory", "mood", "persona",
-        "agent_task", "agent_control", "schedule_agent", "trigger_agent",
+        "agent_task", "agent_control", "schedule_agent", "trigger_agent", "routine",
+        "morning_briefing", "daily_briefing",
         "location"
     )
 

@@ -228,6 +228,20 @@ object NovaTools {
         )
         .put(
             function(
+                "routine",
+                "Create and manage multi-step routines that run automatically at a chosen time in the background, even when Nova is closed. Each step is one line in format action|value. Supported steps: dnd|on or dnd|off; silent; vibrate; normal; volume|40 (optional stream media/ring/alarm as third part); brightness|50; open_app|YouTube; play_media|lofi songs; reminder|HH:MM|Medicine lo (or reminder|15|message for minutes from now); note|text; notify|Title|Message; briefing (full weather+calendar+reminders+habits+news briefing); agent|full AI task. Example steps: 'dnd|off\\nbrightness|60\\nbriefing\\nnotify|Good morning|Aaj ka din shubh ho'. Use action=add with name, time HH:MM 24-hour, repeat once/daily/weekdays and steps; action=list; action=remove with id; action=enable/disable with id; action=run with id to test now. Use for 'subah 8 baje ready routine banao', 'routine me 3 kaam lagao'.",
+                JSONObject()
+                    .put("action", prop("STRING", "add, list, remove, enable, disable or run", listOf("add", "list", "remove", "enable", "disable", "run")))
+                    .put("id", prop("STRING", "Routine id for remove/enable/disable/run"))
+                    .put("name", prop("STRING", "Routine name, e.g. Subah ready"))
+                    .put("time", prop("STRING", "Time of day in 24-hour HH:MM, e.g. 07:00"))
+                    .put("repeat", prop("STRING", "once, daily or weekdays", listOf("once", "daily", "weekdays")))
+                    .put("steps", prop("STRING", "Newline-separated steps, each action|value. E.g. dnd|off, brightness|60, briefing, notify|Title|Message, reminder|09:30|Medicine")),
+                listOf("action")
+            )
+        )
+        .put(
+            function(
                 "convert_units",
                 "Convert between units offline: length (mm, cm, m, km, inch, ft, yard, mile), weight (mg, g, kg, tonne, oz, lb, stone), temperature (C, F, K), volume (ml, l, gallon), speed (m/s, km/h, mph, knot), data (B, KB, MB, GB, TB), and time (sec, min, hour, day).",
                 JSONObject()
@@ -1014,7 +1028,7 @@ object ToolRunner {
 
     private val ASYNC_TOOLS = setOf(
         "get_weather", "screen_vision", "translate_screen",
-        "translate_text", "get_news", "daily_briefing", "morning_briefing",
+        "translate_text", "get_news", "daily_briefing", "morning_briefing", "routine",
         "web_fetch", "live_rates", "qr_code", "camera_vision",
         "agent_task", "agent_control", "swarm", "council", "web_search", "wait",
         "termux_check", "termux_run", "build_apk", "opencode",
@@ -1089,6 +1103,10 @@ object ToolRunner {
             }
             "morning_briefing" -> worker.execute {
                 val result = Briefing.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "routine" -> worker.execute {
+                val result = Routine.command(appContext, args)
                 mainHandler.post { callback(result) }
             }
             "web_fetch" -> worker.execute {
@@ -1278,6 +1296,7 @@ object ToolRunner {
             )
             "daily_briefing" -> NovaExtras.dailyBriefing(context, args.optString("city").trim())
             "morning_briefing" -> Briefing.command(context, args)
+            "routine" -> Routine.command(context, args)
             "convert_units" -> NovaExtras.convertUnits(
                 args.optDouble("value", Double.NaN),
                 args.optString("from"),
