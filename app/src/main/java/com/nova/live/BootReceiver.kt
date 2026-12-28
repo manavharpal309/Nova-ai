@@ -25,6 +25,10 @@ class BootReceiver : BroadcastReceiver() {
             HabitReminderReceiver.schedule(context)
         } catch (_: Throwable) {
         }
+        try {
+            WebResearchTools.onBoot(context)
+        } catch (_: Throwable) {
+        }
         if (Prefs.voiceGuardianEnabled(context) && Prefs.voiceGuardianAway(context)) {
             try {
                 if (android.os.Build.VERSION.SDK_INT < 34) VoiceGuardianService.start(context)

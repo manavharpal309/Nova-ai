@@ -2,6 +2,7 @@ package com.nova.live
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Base64
 import okhttp3.Dns
 import okhttp3.OkHttpClient
@@ -45,6 +46,7 @@ class LiveSession(
         fun onToolCalls(calls: List<ToolCall>)
         fun onClosed(reason: String)
         fun onError(message: String)
+        fun onSlowNetwork(kbps: Double) {}
     }
 
     data class ToolCall(val id: String, val name: String, val args: JSONObject)
@@ -91,6 +93,9 @@ class LiveSession(
     private var ready = false
 
     private val pendingText = mutableListOf<String>()
+    private val audioWindow = mutableListOf<Pair<Long, Int>>()
+    @Volatile
+    private var lastSlowNoticeAt = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
     private var setupTimeout: Runnable? = null
     private var setupBytes = 0
@@ -141,6 +146,8 @@ class LiveSession(
         preReadyFrames = 0
         serverClosing = ""
         resumptionHandle = null
+        synchronized(audioWindow) { audioWindow.clear() }
+        lastSlowNoticeAt = 0L
         val request = Request.Builder()
             .url("$URL?key=$apiKey")
             .build()
@@ -278,6 +285,26 @@ class LiveSession(
         } catch (_: Exception) {
         }
         webSocket = null
+    }
+
+    private fun recordAudioBytes(bytes: Int) {
+        val now = SystemClock.elapsedRealtime()
+        synchronized(audioWindow) {
+            audioWindow.add(now to bytes)
+            while (audioWindow.isNotEmpty() && now - audioWindow.first().first > 6000L) {
+                audioWindow.removeAt(0)
+            }
+            val span = if (audioWindow.isEmpty()) 0L else now - audioWindow.first().first
+            var total = 0
+            for (entry in audioWindow) total += entry.second
+            if (span >= 5000L && total > 0) {
+                val bytesPerSec = total * 1000.0 / span
+                if (bytesPerSec < 36000.0 && now - lastSlowNoticeAt > 20000L) {
+                    lastSlowNoticeAt = now
+                    listener.onSlowNetwork(bytesPerSec * 8.0 / 1000.0)
+                }
+            }
+        }
     }
 
     private fun sendSetup(ws: WebSocket, handle: String?) {
@@ -429,7 +456,9 @@ class LiveSession(
                     val inline = part.optJSONObject("inlineData") ?: continue
                     val data = inline.optString("data", "")
                     if (data.isNotEmpty()) {
-                        listener.onAudio(Base64.decode(data, Base64.DEFAULT))
+                        val pcm = Base64.decode(data, Base64.DEFAULT)
+                        recordAudioBytes(pcm.size)
+                        listener.onAudio(pcm)
                     }
                 }
             }

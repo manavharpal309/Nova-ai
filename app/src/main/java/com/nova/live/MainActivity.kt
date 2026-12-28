@@ -162,6 +162,7 @@ class MainActivity : Activity() {
     private var pendingWidgetAction: String? = null
     private var pendingSharePrompt: String? = null
     private var batteryHintShown = false
+    private var slowNetworkWarned = false
 
     private val liveListener = object : LiveSession.Listener {
         override fun onOpen() {
@@ -235,7 +236,11 @@ class MainActivity : Activity() {
         }
 
         override fun onGoAway() {
-            main.post { if (userWantsSession) setStatus("CONNECT HO RAHI HU…") }
+            main.post {
+                if (!userWantsSession) return@post
+                setStatus("CONNECT HO RAHI HU…")
+                handleSocketFailure("goAway — server session closing")
+            }
         }
 
         override fun onToolCalls(calls: List<LiveSession.ToolCall>) {
@@ -251,6 +256,16 @@ class MainActivity : Activity() {
 
         override fun onError(message: String) {
             main.post { if (userWantsSession) handleSocketFailure(message) }
+        }
+
+        override fun onSlowNetwork(kbps: Double) {
+            main.post {
+                if (!userWantsSession || slowNetworkWarned) return@post
+                slowNetworkWarned = true
+                val rate = kbps.toInt()
+                Diag.report(this@MainActivity, "Connection", "Slow network: ~${rate}kbps during Live audio")
+                toast("Network slow hai (~${rate}kbps) — voice stutter kar sakti hai, text chat try karo")
+            }
         }
     }
 
@@ -300,6 +315,10 @@ class MainActivity : Activity() {
 
         override fun onError(message: String) {
             if (isCurrent()) liveListener.onError(message)
+        }
+
+        override fun onSlowNetwork(kbps: Double) {
+            if (isCurrent()) liveListener.onSlowNetwork(kbps)
         }
     }
 
@@ -2596,6 +2615,7 @@ class MainActivity : Activity() {
         reconnects = 0
         liveModelIndex = 0
         recoverScheduled = false
+        slowNetworkWarned = false
         sessionReady = false
         userBubble = null
         modelBubble = null
@@ -2825,6 +2845,7 @@ class MainActivity : Activity() {
     private fun handleSocketFailure(message: String) {
         if (!userWantsSession || recoverScheduled) return
         val alreadyConnected = message.contains("already connected", ignoreCase = true)
+        val goAway = message.contains("goaway", ignoreCase = true)
         val timedOut = message.contains("Setup timeout", ignoreCase = true)
         val expired = !alreadyConnected && (
             message.contains("1008") ||
@@ -2833,9 +2854,14 @@ class MainActivity : Activity() {
             )
         val networkIssue = isNetworkIssue(message)
         val handle = session?.resumptionHandle
-        val maxRetries = if (alreadyConnected) 4 else if (networkIssue) 8 else 3
+        val maxRetries = when {
+            alreadyConnected -> 4
+            goAway -> 5
+            networkIssue -> 8
+            else -> 3
+        }
         val canRetry = reconnects < maxRetries &&
-            (handle != null || expired || timedOut || !sessionReady || networkIssue)
+            (handle != null || expired || timedOut || !sessionReady || networkIssue || goAway)
         if (canRetry) {
             reconnects++
             recoverScheduled = true
@@ -2854,6 +2880,7 @@ class MainActivity : Activity() {
             val nextHandle = if (alreadyConnected) handle else if (expired || timedOut) null else handle
             val delay = when {
                 alreadyConnected -> 1000L * reconnects
+                goAway -> 700L
                 expired || timedOut -> 1500L
                 networkIssue -> minOf(5000L, 800L shl (reconnects - 1).coerceAtMost(3))
                 else -> 800L

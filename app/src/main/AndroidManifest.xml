@@ -240,6 +240,11 @@
             android:exported="false" />
 
         <receiver
+            android:name=".ResearchWatchReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <receiver
             android:name=".MacroActionReceiver"
             android:enabled="true"
             android:exported="false" />

@@ -18,6 +18,7 @@ object ToolSelector {
         "morning_briefing", "night_review", "daily_briefing",
         "clipboard_ai", "macro_recorder", "file_manager", "pdf_image_toolkit",
         "screen_recorder", "screenshot_ai", "focus_automation", "floating_bubble", "share_inbox",
+        "deep_research", "price_tracker", "page_monitor", "rss_digest", "summarize_link", "doc_chat",
         "location"
     )
 
@@ -68,6 +69,18 @@ object ToolSelector {
         Regex("""\b(floating bubble|floating button|overlay bubble|screen par bubble|bubble (?:on|off|band|dikhao|chalao))\b""") to
             setOf("floating_bubble"),
         Regex("""\b(share inbox|shared (?:with|to) nova|share sheet|kya share kiya|shared files?)\b""") to setOf("share_inbox"),
+        Regex("""\b(deep research|deep-research|research (?:karo|do|kro)|in[- ]depth (?:research|report)|detailed report|research report|web research)\b""") to
+            setOf("deep_research"),
+        Regex("""\b(price track(?:er|ing)?|track (?:the )?price|price alert|price drop|daam|price check|kab sasta|target price|price (?:kam ho|neeche aaye))\b""") to
+            setOf("price_tracker", "live_rates"),
+        Regex("""\b(page monitor(?:ing)?|monitor (?:this |the )?(?:page|website|site|url)|website change|page change|web ?page.*watch|watch (?:this |the )?(?:page|website|site)|admission form aaye)\b""") to
+            setOf("page_monitor", "web_fetch"),
+        Regex("""\b(rss|atom feed|news digest|feed digest|feeds?\b|news summary|samachar digest|latest khabrein)\b""") to
+            setOf("rss_digest", "get_news"),
+        Regex("""\b(summarize|summarise|summary|tl;?dr|transcript|youtube (?:video|link)|video (?:ka )?summary|article (?:ka )?summary|blog summary|is link|link (?:ka|ko) (?:summary|samjhao)|summarize link)\b""") to
+            setOf("summarize_link", "web_fetch", "deep_research"),
+        Regex("""\b(doc chat|document chat|pdf chat|chat with (?:this )?(?:pdf|document|file)|(?:pdf|document|file) se (?:sawal|pucho|poocho|baat)|is (?:pdf|document|file) (?:se|ka|ki)|ask (?:the )?(?:pdf|document|file)|(?:pdf|document) ka summary)\b""") to
+            setOf("doc_chat", "read_file"),
         Regex("""\b(screen ?time|phone usage|usage stats?)\b""") to setOf("screen_time")
     )
 

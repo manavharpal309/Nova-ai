@@ -11,8 +11,8 @@ object WebFetchTool {
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .callTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .callTimeout(45, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .build()
@@ -59,7 +59,7 @@ object WebFetchTool {
                     return fail("Could not fetch page: HTTP ${response.code}")
                 }
                 val contentType = response.header("Content-Type").orEmpty()
-                val body = response.body?.string().orEmpty()
+                val body = readLimited(response.body, 400_000)
                 if (body.isBlank()) return fail("Page returned empty content")
 
                 val limit = if (maxChars <= 0) 4000 else maxChars.coerceIn(500, 8000)
@@ -103,6 +103,22 @@ object WebFetchTool {
             }
         } catch (t: Throwable) {
             fail("Web fetch failed: ${t.message ?: t.javaClass.simpleName}")
+        }
+    }
+
+    private fun readLimited(body: okhttp3.ResponseBody?, limit: Int): String {
+        if (body == null) return ""
+        return body.byteStream().use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0
+            while (total < limit) {
+                val n = input.read(buf, 0, minOf(buf.size, limit - total))
+                if (n <= 0) break
+                out.write(buf, 0, n)
+                total += n
+            }
+            out.toString("UTF-8")
         }
     }
 

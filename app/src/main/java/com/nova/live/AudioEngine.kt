@@ -29,12 +29,14 @@ class AudioEngine(
         const val IN_RATE = 16000
         const val OUT_RATE = 24000
         private const val MIC_CHUNK_BYTES = 640 // 20ms @ 16kHz mono 16-bit
-        private const val OUT_BUF_BYTES = 19200 // 400ms @ 24kHz mono 16-bit
-        private const val PREBUFFER_BYTES = 9600 // 200ms cushion before playback starts
-        private const val PREBUFFER_MAX_WAIT_MS = 180L
+        private const val OUT_BUF_BYTES = 48000 // 1s @ 24kHz mono 16-bit
+        private const val PREBUFFER_BYTES = 14400 // 300ms cushion before playback starts
+        private const val MAX_PREBUFFER_BYTES = 38400 // 800ms adaptive cushion after underruns
+        private const val PREBUFFER_STEP_BYTES = 4800 // 100ms increase per underrun
+        private const val PREBUFFER_MAX_WAIT_MS = 700L
         private const val ECHO_TAIL_MS = 500L
         private const val INTERRUPT_TAIL_MS = 80L
-        private const val PLAY_IDLE_MS = 700L
+        private const val PLAY_IDLE_MS = 1400L
         private const val BARGE_IN_LEVEL = 0.14f
         private const val BARGE_IN_MARGIN = 0.08f
         private const val BARGE_IN_RATIO = 2.5f
@@ -492,6 +494,7 @@ class AudioEngine(
 
             var odd: Byte? = null
             var primed = false
+            var cushionBytes = PREBUFFER_BYTES
             val prebuf = ArrayList<ByteArray>()
             try {
                 while (running.get()) {
@@ -511,7 +514,7 @@ class AudioEngine(
                         prebuf.add(first)
                         var bytes = first.size
                         val primeStart = SystemClock.elapsedRealtime()
-                        while (running.get() && epoch == flushEpoch && bytes < PREBUFFER_BYTES &&
+                        while (running.get() && epoch == flushEpoch && bytes < cushionBytes &&
                             SystemClock.elapsedRealtime() - primeStart < PREBUFFER_MAX_WAIT_MS
                         ) {
                             val more = try {
@@ -544,6 +547,7 @@ class AudioEngine(
                     }
                     if (chunk == null) {
                         primed = false
+                        cushionBytes = minOf(MAX_PREBUFFER_BYTES, cushionBytes + PREBUFFER_STEP_BYTES)
                         markSpeakingEnded()
                         continue
                     }

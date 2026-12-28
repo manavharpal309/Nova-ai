@@ -1169,6 +1169,81 @@ object NovaTools {
                     .put("count", prop("INTEGER", "Max items for list, default 8"))
             )
         )
+        .put(
+            function(
+                "deep_research",
+                "Deep web research: searches the web across multiple queries, reads top public pages and synthesizes a structured report with key findings, details, caveats and source links using Gemini. Use for 'deep research karo', 'is topic par detailed report banao', comparisons, market or tech research. Slower than web_search but much more thorough.",
+                JSONObject()
+                    .put("query", prop("STRING", "Research topic or question"))
+                    .put("depth", prop("INTEGER", "Research depth: 1 quick (3 sources), 2 standard (5), 3 thorough (8). Default 2"))
+                    .put("max_sources", prop("INTEGER", "Maximum pages to read, 1 to 10. Default based on depth"))
+                    .put("focus", prop("STRING", "Optional focus, constraints or what the report should emphasize")),
+                listOf("query")
+            )
+        )
+        .put(
+            function(
+                "price_tracker",
+                "Track product prices on public shopping pages and alert on price drops or target price. Saves watchers and runs background checks with notifications. Actions: add (url, optional label, target_price, interval_hours 1-168 default 6; same id or URL updates the tracker), list, check (all or id), target (id or url + target_price), remove (id or url), clear. Use for 'is product ka price track karo', 'price ₹20000 se neeche aaye to batao', 'mere price trackers dikhao'.",
+                JSONObject()
+                    .put("action", prop("STRING", "add, list, check, target, remove or clear, default list", listOf("add", "list", "check", "target", "remove", "clear")))
+                    .put("url", prop("STRING", "Public product page URL"))
+                    .put("id", prop("STRING", "Tracker id, e.g. pr1a2b3c4d"))
+                    .put("label", prop("STRING", "Optional short name for the product"))
+                    .put("target_price", prop("NUMBER", "Alert when price drops to or below this amount"))
+                    .put("interval_hours", prop("INTEGER", "Background check interval in hours, 1 to 168, default 6"))
+            )
+        )
+        .put(
+            function(
+                "page_monitor",
+                "Monitor public web pages for content changes or keyword appearances and send background notifications. Actions: add (url, optional label, keyword, interval_min 15-1440 default 60; re-adding same id or URL updates baseline), list, check (all or id), remove (id or url), clear. Use for 'is page ko monitor karo', 'jab page par admission form aaye to batao', 'website change watch karo'.",
+                JSONObject()
+                    .put("action", prop("STRING", "add, list, check, remove or clear, default list", listOf("add", "list", "check", "remove", "clear")))
+                    .put("url", prop("STRING", "Public page URL to monitor"))
+                    .put("id", prop("STRING", "Monitor id, e.g. pm1a2b3c4d"))
+                    .put("label", prop("STRING", "Optional short name for the page"))
+                    .put("keyword", prop("STRING", "Optional keyword; alert when it newly appears. If empty, alerts on any content change"))
+                    .put("interval_min", prop("INTEGER", "Check interval in minutes, 15 to 1440, default 60"))
+            )
+        )
+        .put(
+            function(
+                "rss_digest",
+                "Fetch and summarize RSS/Atom feeds or Google News as a dated news digest. Actions: digest (default; uses saved feeds, or feeds/url comma-separated list, or topic via Google News; count default 8, hours optional lookback; adds a short AI overview when Gemini key is set), add_feed/subscribe (url or feeds + optional label), list_feeds, remove_feed (url or label). Use for 'RSS digest do', 'tech news summary', 'news feeds add karo', 'is topic ki latest khabrein'.",
+                JSONObject()
+                    .put("action", prop("STRING", "digest, add_feed, list_feeds or remove_feed, default digest", listOf("digest", "add_feed", "list_feeds", "remove_feed")))
+                    .put("url", prop("STRING", "Feed URL for add_feed/remove_feed, or one temporary feed URL for digest"))
+                    .put("feeds", prop("STRING", "Comma-separated feed URLs for digest or add_feed"))
+                    .put("topic", prop("STRING", "Optional news topic / search query for digest"))
+                    .put("label", prop("STRING", "Optional label for add_feed or remove_feed"))
+                    .put("count", prop("INTEGER", "Number of items in digest, 1 to 20, default 8"))
+                    .put("hours", prop("INTEGER", "Only include items from last N hours, 0 for all, default 0"))
+                    .put("ai", prop("BOOLEAN", "Add short AI overview of themes when Gemini key is set, default true"))
+            )
+        )
+        .put(
+            function(
+                "summarize_link",
+                "Summarize a YouTube video or article/blog link. For YouTube it tries to fetch captions/transcript first, otherwise reads the page; returns overview, key points and takeaway in the user's language (Gemini when key is set, otherwise extractive summary). Use for 'is YouTube video ka summary do', 'is article ko summarize karo', 'link ka short summary'.",
+                JSONObject()
+                    .put("url", prop("STRING", "YouTube or article URL"))
+                    .put("max_chars", prop("INTEGER", "Maximum content characters to read, 1500 to 12000, default 6000"))
+                    .put("style", prop("STRING", "Optional summary style, e.g. concise, detailed, bullets, Hinglish")),
+                listOf("url")
+            )
+        )
+        .put(
+            function(
+                "doc_chat",
+                "PDF/Document chat: load a local PDF, DOCX, XLSX, PPTX, TXT, CSV, JSON, code file or image (OCR), or a public document URL, then ask questions and get answers or summaries grounded in that document. Actions: load/open (path or url, optional question to ask right away), ask (question), summary, status, close. Needs Files access for local files; scanned PDF OCR and AI answers need Gemini key. Use for 'is PDF se sawal poocho', 'document chat karo', 'PDF ka summary nikaalo'.",
+                JSONObject()
+                    .put("action", prop("STRING", "load/open, ask, summary, status or close. Auto-detected from path/url/question if omitted", listOf("load", "open", "ask", "summary", "status", "close")))
+                    .put("path", prop("STRING", "Local file path like /sdcard/Download/a.pdf or content:// URI"))
+                    .put("url", prop("STRING", "Public PDF or article URL to load"))
+                    .put("question", prop("STRING", "Question about the loaded document"))
+            )
+        )
 
     fun declarations(): JSONArray {
         val all = builtinDeclarations()
@@ -1267,7 +1342,9 @@ object ToolRunner {
         "pc_control", "smart_home", "memory_sync", "auto_reply", "birthdays",
         "habits", "doc_scan", "voice_guardian", "generate_image",
         "clipboard_ai", "macro_recorder", "file_manager", "pdf_image_toolkit",
-        "screenshot_ai", "share_inbox"
+        "screenshot_ai", "share_inbox",
+        "deep_research", "price_tracker", "page_monitor", "rss_digest",
+        "summarize_link", "doc_chat"
     )
     private val worker: ExecutorService = Executors.newCachedThreadPool()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -1549,6 +1626,11 @@ object ToolRunner {
                 val result = ShareInbox.command(appContext, args)
                 mainHandler.post { callback(result) }
             }
+            "deep_research", "price_tracker", "page_monitor", "rss_digest",
+            "summarize_link", "doc_chat" -> worker.execute {
+                val result = WebResearchTools.command(appContext, name, args)
+                mainHandler.post { callback(result) }
+            }
             else -> mainHandler.post { callback(execute(appContext, name, args)) }
         }
     }
@@ -1652,6 +1734,8 @@ object ToolRunner {
             "pdf_image_toolkit" -> fail("pdf_image_toolkit must be called asynchronously")
             "screenshot_ai" -> fail("screenshot_ai must be called asynchronously")
             "share_inbox" -> fail("share_inbox must be called asynchronously")
+            "deep_research", "price_tracker", "page_monitor", "rss_digest",
+            "summarize_link", "doc_chat" -> fail("$name must be called asynchronously")
             "read_sms" -> SmsTool.read(context, args)
             "contacts" -> ContactsTool.search(context, args)
             "add_contact" -> ContactsTool.add(context, args)

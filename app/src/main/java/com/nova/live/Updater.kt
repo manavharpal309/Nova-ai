@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 object Updater {
     const val DEFAULT_FEED_URL = "https://raw.githubusercontent.com/manavharpal309/Nova-ai/main/update.json"
-    private const val UA = "Nova/2.45 (Android)"
+    private const val UA = "Nova/2.46 (Android)"
     private const val UPDATE_NOTIF_ID = 7741
     private const val CHUNK_SIZE = 512L * 1024L
     private const val PARALLEL_CHUNKS = 8
