@@ -45,17 +45,33 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          diag() {
+            echo "::error title=Signing::$1"
+            { echo "### Signing diagnostic"; echo "$1"; } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          }
+          echo "lens: k64=${#KEYSTORE_BASE64} pass=${#KEYSTORE_PASSWORD} alias=${#KEY_ALIAS} keypass=${#KEY_PASSWORD}"
           if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "KEYSTORE_BASE64 secret missing" >&2
+            diag "KEYSTORE_BASE64 secret is empty or missing (check secret name)"
             exit 1
           fi
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > nova-release.keystore
-          cat > keystore.properties <<EOF
-          storeFile=nova-release.keystore
-          storePassword=$KEYSTORE_PASSWORD
-          keyAlias=$KEY_ALIAS
-          keyPassword=$KEY_PASSWORD
-          EOF
+          CLEAN=$(printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]')
+          if ! printf '%s' "$CLEAN" | base64 -d > nova-release.keystore 2> b64err.txt; then
+            diag "base64 decode failed: $(tr '\n' ' ' < b64err.txt) | raw_len=${#KEYSTORE_BASE64} clean_len=${#CLEAN}"
+            exit 1
+          fi
+          rm -f b64err.txt
+          echo "keystore bytes: $(wc -c < nova-release.keystore)"
+          if ! keytool -list -keystore nova-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2> kerr.txt; then
+            diag "keytool check failed: $(tr '\n' ' ' < kerr.txt | head -c 300)"
+            exit 1
+          fi
+          rm -f kerr.txt
+          {
+            echo "storeFile=nova-release.keystore"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > keystore.properties
 
       - name: Build release APK
         run: |
