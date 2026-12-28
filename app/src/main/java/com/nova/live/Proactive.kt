@@ -609,6 +609,8 @@ class AgentAlarmReceiver : BroadcastReceiver() {
                                 }
                             }.start()
                         }
+                    } else if (item.optString("kind") == FocusAutomation.KIND) {
+                        FocusAutomation.executeScheduled(ctx, item)
                     } else if (goal.isNotEmpty()) {
                         Proactive.fireGoal(ctx, goal, "schedule")
                     }

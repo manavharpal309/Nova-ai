@@ -52,7 +52,7 @@ object FileDocTool {
         false
     }
 
-    private fun resolvePath(raw: String): File {
+    fun resolvePath(raw: String): File {
         val p = raw.trim()
         return when {
             p.startsWith("/") -> File(p)

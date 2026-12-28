@@ -16,6 +16,8 @@ object ToolSelector {
         "memory", "mood", "persona",
         "agent_task", "agent_control", "schedule_agent", "trigger_agent", "routine",
         "morning_briefing", "night_review", "daily_briefing",
+        "clipboard_ai", "macro_recorder", "file_manager", "pdf_image_toolkit",
+        "screen_recorder", "screenshot_ai", "focus_automation", "floating_bubble", "share_inbox",
         "location"
     )
 
@@ -53,6 +55,19 @@ object ToolSelector {
         Regex("""\b(smart ?home|home assistant|lights?|fan|switch|plug)\b""") to setOf("smart_home"),
         Regex("""\b(backup|webdav|cloud sync|memory sync|export|import)\b""") to setOf("memory_sync"),
         Regex("""\b(voice guardian|away mode|guardian|unknown voice|anjaan awaaz)\b""") to setOf("voice_guardian"),
+        Regex("""\b(clipboard|clipboard ai|clipboard history|paste|copy kiya|jo copy)\b""") to setOf("clipboard_ai"),
+        Regex("""\b(macros?|record taps|replay taps|automation steps|record (?:my )?steps)\b""") to setOf("macro_recorder"),
+        Regex("""\b(file manager|manage files|zip|unzip|compress|extract|mkdir|rename|create folder|free space|storage space|recent files|search files?)\b""") to
+            setOf("file_manager", "pdf_image_toolkit"),
+        Regex("""\b(pdf|merge pdf|split pdf|pdf.*images|images?.*pdf|compress image|image compress|resize image|image resize|photo resize)\b""") to
+            setOf("pdf_image_toolkit"),
+        Regex("""\b(screen record(?:ing)?|record (?:the )?screen|screen recorder)\b""") to setOf("screen_recorder"),
+        Regex("""\b(screenshots?|screen shots?|screen capture|capture screen)\b""") to setOf("screenshot_ai"),
+        Regex("""\b(focus mode|focus automation|do not disturb|dnd|ringer|silent mode|vibrate mode|battery status|battery level|network status|auto[- ]?off timer)\b""") to
+            setOf("focus_automation"),
+        Regex("""\b(floating bubble|floating button|overlay bubble|screen par bubble|bubble (?:on|off|band|dikhao|chalao))\b""") to
+            setOf("floating_bubble"),
+        Regex("""\b(share inbox|shared (?:with|to) nova|share sheet|kya share kiya|shared files?)\b""") to setOf("share_inbox"),
         Regex("""\b(screen ?time|phone usage|usage stats?)\b""") to setOf("screen_time")
     )
 

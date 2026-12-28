@@ -160,6 +160,7 @@ class MainActivity : Activity() {
     private var wakeQuery: String? = null
     private var setupWakeRequested = false
     private var pendingWidgetAction: String? = null
+    private var pendingSharePrompt: String? = null
     private var batteryHintShown = false
 
     private val liveListener = object : LiveSession.Listener {
@@ -352,6 +353,11 @@ class MainActivity : Activity() {
         if (result.optBoolean("needs_files_permission")) {
             Diag.report(this, "Permission", "Files access chahiye (read_file/list_files ke liye)")
             ensureFilesAccess()
+        }
+        if (result.optBoolean("needs_overlay_permission")) {
+            Diag.report(this, "Permission", "Display over other apps permission chahiye (floating_bubble ke liye)")
+            toast("Nova ko 'Display over other apps' permission do")
+            ensureOverlayPermission()
         }
         if (result.optBoolean("needs_health_permission")) {
             Diag.report(this, "Permission", "Health Connect permission chahiye (health_data ke liye)")
@@ -613,6 +619,20 @@ class MainActivity : Activity() {
 
     private fun handleWakeExtras(source: Intent?) {
         if (source == null) return
+        if (source.action == Intent.ACTION_SEND || source.action == Intent.ACTION_SEND_MULTIPLE) {
+            try {
+                val shared = ShareInbox.capture(this, source)
+                if (shared != null) pendingSharePrompt = shared.prompt
+            } catch (_: Throwable) {
+            }
+            source.action = null
+            source.removeExtra(Intent.EXTRA_TEXT)
+            source.removeExtra(Intent.EXTRA_STREAM)
+            source.removeExtra(Intent.EXTRA_SUBJECT)
+            source.removeExtra(Intent.EXTRA_TITLE)
+            if (resumed) main.post { consumePendingShare() }
+            return
+        }
         val wakeExtra = source.getBooleanExtra(NovaWakeService.EXTRA_WAKE, false)
         val action = source.action
         if (action == ACTION_TALK_TO_NOVA || action == Intent.ACTION_ASSIST || wakeExtra) {
@@ -648,6 +668,21 @@ class MainActivity : Activity() {
                 source.action = null
             }
         }
+        if (pendingSharePrompt != null && resumed) {
+            main.post { consumePendingShare() }
+        }
+    }
+
+    private fun consumePendingShare() {
+        val prompt = pendingSharePrompt ?: return
+        pendingSharePrompt = null
+        if (prompt.isBlank()) return
+        if (!::chatInput.isInitialized) {
+            pendingSharePrompt = prompt
+            main.postDelayed({ consumePendingShare() }, 300L)
+            return
+        }
+        chatWith(prompt, true)
     }
 
     private fun consumePendingWidgetAction() {
@@ -1411,8 +1446,8 @@ class MainActivity : Activity() {
         chatInput.setText(prompt)
         chatInput.setSelection(chatInput.length())
         if (sendNow) {
-            if (Prefs.apiKey(this).isBlank()) {
-                toast("Pehle Settings me Gemini API key set karo")
+            if (!LlmRouter.hasAnyProvider(this)) {
+                toast("Pehle Settings me AI provider/API key set karo")
                 showSettingsPage()
                 return
             }
@@ -1534,6 +1569,7 @@ class MainActivity : Activity() {
                 "dnd" -> openDndAccessPage()
                 "mic" -> ensureMicPermission()
                 "files" -> ensureFilesAccess()
+                "overlay" -> ensureOverlayPermission()
                 "health" -> ensureHealthPermissions()
                 else -> toast("Permission: $kind")
             }
@@ -2508,6 +2544,31 @@ class MainActivity : Activity() {
         if (ScreenTimeTool.hasAccess(this)) return
         toast("Nova ko Usage access do")
         openUsageAccessPage()
+    }
+
+    private fun ensureOverlayPermission() {
+        if (FloatingBubble.canDraw(this)) return
+        toast("Nova ko 'Display over other apps' permission do")
+        try {
+            startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Throwable) {
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (_: Throwable) {
+                try {
+                    startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Throwable) {
+                }
+            }
+        }
     }
 
     private fun ensurePhonePermissions(result: JSONObject) {

@@ -115,6 +115,10 @@ object AbilityTools {
             "set", "copy", "write" -> {
                 if (text.isEmpty()) return fail("text is required to copy to clipboard")
                 cm.setPrimaryClip(ClipData.newPlainText("Nova", text))
+                try {
+                    ClipboardHistory.record(context, text, "Nova copy")
+                } catch (_: Throwable) {
+                }
                 ok("Copied to clipboard")
             }
             "get", "read", "paste" -> {
@@ -125,7 +129,15 @@ object AbilityTools {
                 } catch (_: Throwable) {
                     ""
                 }
-                if (value.isEmpty()) fail("Clipboard is empty or not readable") else ok(value)
+                if (value.isEmpty()) {
+                    fail("Clipboard is empty or not readable")
+                } else {
+                    try {
+                        ClipboardHistory.record(context, value, "clipboard read")
+                    } catch (_: Throwable) {
+                    }
+                    ok(value)
+                }
             }
             else -> fail("action must be get or set")
         }

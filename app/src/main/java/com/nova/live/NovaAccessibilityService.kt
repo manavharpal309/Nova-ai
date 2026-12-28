@@ -49,7 +49,17 @@ class NovaAccessibilityService : AccessibilityService() {
         instance = this
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+        try {
+            ClipboardHistory.onAccessibilityEvent(applicationContext, event)
+        } catch (_: Throwable) {
+        }
+        try {
+            MacroTool.onAccessibilityEvent(applicationContext, event)
+        } catch (_: Throwable) {
+        }
+    }
 
     override fun onInterrupt() {}
 

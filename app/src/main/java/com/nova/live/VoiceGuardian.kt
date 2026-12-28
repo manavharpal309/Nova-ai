@@ -37,7 +37,15 @@ object VoiceGuardian {
         "email_agent",
         "smart_reply",
         "telegram_discord",
-        "voice_guardian"
+        "voice_guardian",
+        "clipboard_ai",
+        "macro_recorder",
+        "file_manager",
+        "pdf_image_toolkit",
+        "screen_recorder",
+        "focus_automation",
+        "floating_bubble",
+        "share_inbox"
     )
 
     data class Profile(val embeddings: List<FloatArray>, val baseThreshold: Float) {

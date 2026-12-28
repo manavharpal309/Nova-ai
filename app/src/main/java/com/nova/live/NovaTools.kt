@@ -1044,6 +1044,131 @@ object NovaTools {
                     .put("action", prop("STRING", "status, on, off, away_on or away_off, default status", listOf("status", "on", "off", "away_on", "away_off")))
             )
         )
+        .put(
+            function(
+                "clipboard_ai",
+                "Smart clipboard history and AI text assistant. History stores copied text (captured via accessibility or manual/read actions). Actions: list/history (optional query, limit), search (query), latest/get (id or index), copy/set (text or id/index copies to clipboard), pin/unpin, delete, clear (keep_pinned default true), status, capture (save current clipboard), and AI actions ai/summarize/translate/explain/fix/rewrite/bullets/reply on given text or a history item (id, index or latest). Use for 'clipboard history dikhao', 'jo copy kiya tha bhejo', 'clipboard wale text ka summary/translate karo'.",
+                JSONObject()
+                    .put("action", prop("STRING", "list, search, latest, copy, pin, unpin, delete, clear, status, capture, ai, summarize, translate, explain, fix, rewrite, bullets or reply", listOf("list", "search", "latest", "copy", "pin", "unpin", "delete", "clear", "status", "capture", "ai", "summarize", "translate", "explain", "fix", "rewrite", "bullets", "reply")))
+                    .put("text", prop("STRING", "Text to copy or analyze"))
+                    .put("id", prop("STRING", "Clipboard history item id, e.g. c123"))
+                    .put("index", prop("INTEGER", "1-based history index when id is not known"))
+                    .put("query", prop("STRING", "Search keyword for history or search"))
+                    .put("limit", prop("INTEGER", "Max items to show, default 15"))
+                    .put("mode", prop("STRING", "AI mode: summarize, translate, explain, fix, rewrite, bullets or reply"))
+                    .put("language", prop("STRING", "Target language for translate, default Hindi"))
+                    .put("instruction", prop("STRING", "Optional extra instruction for the AI action"))
+                    .put("keep_pinned", prop("BOOLEAN", "For clear: keep pinned items, default true"))
+            )
+        )
+        .put(
+            function(
+                "macro_recorder",
+                "Record and replay on-screen tap/swipe macros using Nova Accessibility. action=start/record with optional name begins recording; the user then performs taps/swipes; action=stop/save saves the macro; action=cancel discards; action=list shows macros; action=run/play with id or name replays it; action=show/steps with id shows steps; action=rename with id and new_name; action=remove/delete with id; action=status shows recording state. Requires Accessibility ON and a visible screen. Use for 'macro record karo', 'ye taps record karke replay karo', 'macro band karo'.",
+                JSONObject()
+                    .put("action", prop("STRING", "start/record, stop/save, cancel, status, list, run/play, show/steps, rename or remove/delete", listOf("start", "record", "stop", "save", "cancel", "status", "list", "run", "play", "show", "steps", "rename", "remove", "delete")))
+                    .put("name", prop("STRING", "Macro name for record or selection"))
+                    .put("id", prop("STRING", "Saved macro id, e.g. m123"))
+                    .put("new_name", prop("STRING", "New macro name for rename"))
+            )
+        )
+        .put(
+            function(
+                "file_manager",
+                "Full file manager for shared storage and Nova app folders. Actions: list (path, query, show_hidden, limit), search (query, optional path, ext, content=true for text content search, max_depth, limit), recent (limit, ext), storage, info (path), mkdir (path), rename (path, to or new_name), copy/move (from or path, to or dest, overwrite), delete (path, confirm=true required, cannot delete roots/standard folders), zip/compress (from or path, optional to, overwrite), unzip/extract (path or from, optional to). Paths can be absolute, sdcard/..., ~/... or relative. Shared storage needs All files access; returns needs_files_permission if missing. Use for 'Download folder dikhao', 'file search karo', 'folder banao', 'copy/move/rename/delete karo', 'zip/unzip karo', 'storage kitna hai'.",
+                JSONObject()
+                    .put("action", prop("STRING", "list, search, recent, storage, info, mkdir, rename, copy, move, delete, zip or unzip", listOf("list", "search", "recent", "storage", "info", "mkdir", "rename", "copy", "move", "delete", "zip", "unzip")))
+                    .put("path", prop("STRING", "File or folder path"))
+                    .put("from", prop("STRING", "Source path for copy/move/zip/unzip"))
+                    .put("to", prop("STRING", "Destination path or new name"))
+                    .put("dest", prop("STRING", "Alias of to for copy/move"))
+                    .put("new_name", prop("STRING", "New name for rename when to is not given"))
+                    .put("query", prop("STRING", "Filter or search keyword"))
+                    .put("ext", prop("STRING", "Extension filter for search/recent, e.g. pdf"))
+                    .put("limit", prop("INTEGER", "Max results, default 30-40"))
+                    .put("max_depth", prop("INTEGER", "Search depth, default 8"))
+                    .put("show_hidden", prop("BOOLEAN", "Include dot files in list, default false"))
+                    .put("content", prop("BOOLEAN", "Search inside text files too, default false"))
+                    .put("overwrite", prop("BOOLEAN", "Allow replacing destination, default false"))
+                    .put("confirm", prop("BOOLEAN", "Must be true to delete"))
+            )
+        )
+        .put(
+            function(
+                "pdf_image_toolkit",
+                "PDF and image toolkit. Actions: info (PDF path), merge (paths: comma-separated PDF paths/URIs), split (path, optional pages like 1-3,5, name), pdf_to_images (path, pages, name), images_to_pdf (paths: comma-separated image paths/URIs, name), image_info (path), compress (path, quality 1-100 default 80, max_dim default 1920, format jpeg/png, name), resize (path, width/height/percent, name). Outputs are saved to Downloads/Nova. Inputs can be local paths or content URIs; shared storage paths need Files access. Use for 'PDF merge karo', 'PDF split karo', 'PDF ko images me badlo', 'images se PDF banao', 'photo compress/resize karo'.",
+                JSONObject()
+                    .put("action", prop("STRING", "info, merge, split, pdf_to_images, images_to_pdf, image_info, compress or resize", listOf("info", "merge", "split", "pdf_to_images", "images_to_pdf", "image_info", "compress", "resize")))
+                    .put("path", prop("STRING", "Single PDF/image path or content URI"))
+                    .put("paths", prop("STRING", "Comma-separated paths/URIs for merge or images_to_pdf"))
+                    .put("pages", prop("STRING", "Page selection 1-based, e.g. 1-3,5 (default all)"))
+                    .put("name", prop("STRING", "Optional output base name"))
+                    .put("quality", prop("INTEGER", "JPEG quality 1-100 for compress, default 80"))
+                    .put("max_dim", prop("INTEGER", "Max dimension for compress, default 1920"))
+                    .put("format", prop("STRING", "compress output: jpeg or png"))
+                    .put("width", prop("INTEGER", "Target width for resize"))
+                    .put("height", prop("INTEGER", "Target height for resize"))
+                    .put("percent", prop("NUMBER", "Scale percent for resize, e.g. 50"))
+            )
+        )
+        .put(
+            function(
+                "screen_recorder",
+                "Record the phone screen to an MP4 in Movies/Nova using Android MediaProjection. action=start opens the system consent screen (optional audio=true records mic audio if RECORD_AUDIO is granted); after consent, recording runs with a foreground notification and Stop button. action=stop finishes and saves the video; action=status shows whether recording is active and the last saved location. Use for 'screen record karo', 'screen recording band karo', 'recording status'.",
+                JSONObject()
+                    .put("action", prop("STRING", "start, stop or status, default status", listOf("start", "stop", "status")))
+                    .put("audio", prop("BOOLEAN", "Record microphone audio too for start, default false"))
+            )
+        )
+        .put(
+            function(
+                "screenshot_ai",
+                "Capture a screenshot with Nova Accessibility, save it to Pictures/Nova and optionally analyze it with Gemini Vision. action=capture (default; optional analyze=true default, question, name) captures, saves and answers the question or describes the screen; action=save saves only; action=analyze/ask/explain capture and analyze; action=latest shows the newest Nova screenshot. Requires Accessibility ON and Android 11+. If no Gemini key is set, returns the saved path plus on-device screen text. Use for 'screenshot lo aur samjhao', 'screen ka screenshot save karo', 'is screen pe kya likha hai'.",
+                JSONObject()
+                    .put("action", prop("STRING", "capture, save, analyze, ask, explain or latest, default capture", listOf("capture", "save", "analyze", "ask", "explain", "latest")))
+                    .put("question", prop("STRING", "Question about the screen for analysis"))
+                    .put("analyze", prop("BOOLEAN", "Analyze with Gemini Vision, default true for capture"))
+                    .put("name", prop("STRING", "Optional screenshot file name (without .png)"))
+            )
+        )
+        .put(
+            function(
+                "focus_automation",
+                "Automate focus / Do Not Disturb, ringer, brightness and inspect battery/network. Actions: status; on/focus (DND priority by default, total=true for total silence; optional ringer silent/vibrate/normal, brightness 0-100, minutes=N for auto-off timer); off (DND off and optional ringer/brightness); toggle; schedule/add with time HH:MM, repeat once|daily|weekdays, focus_action on|off|toggle, optional ringer, brightness, total, name; list; remove/enable/disable with id; clear; run with id or focus_action; battery; network; settings with target dnd/sound/display/battery/wifi/data/internet. DND changes need DND access; brightness needs Modify system settings. Use for 'focus mode on karo', 'DND 11 baje on karo', 'battery aur network status batao'.",
+                JSONObject()
+                    .put("action", prop("STRING", "status, on, off, toggle, schedule, list, remove, enable, disable, clear, run, battery, network or settings", listOf("status", "on", "off", "toggle", "schedule", "list", "remove", "enable", "disable", "clear", "run", "battery", "network", "settings")))
+                    .put("time", prop("STRING", "Schedule time HH:MM (24-hour)"))
+                    .put("repeat", prop("STRING", "Schedule repeat: once, daily or weekdays", listOf("once", "daily", "weekdays")))
+                    .put("focus_action", prop("STRING", "Action for schedule/run: on, off or toggle", listOf("on", "off", "toggle")))
+                    .put("ringer", prop("STRING", "Ringer mode: silent, vibrate or normal", listOf("silent", "vibrate", "normal")))
+                    .put("brightness", prop("INTEGER", "Brightness percent 0-100"))
+                    .put("minutes", prop("INTEGER", "For on: auto-off after N minutes"))
+                    .put("total", prop("BOOLEAN", "Use total silence instead of priority for DND"))
+                    .put("dnd", prop("BOOLEAN", "Change DND for on/off, default true"))
+                    .put("name", prop("STRING", "Schedule name"))
+                    .put("id", prop("STRING", "Schedule id, e.g. f123456"))
+                    .put("target", prop("STRING", "Settings panel: dnd, sound, display, battery, wifi, data or internet"))
+            )
+        )
+        .put(
+            function(
+                "floating_bubble",
+                "Show or hide a draggable Nova 'N' bubble over other apps. Tapping the bubble opens Nova and starts a talk session. action=on/show/start, action=off/hide/stop, action=toggle, action=status. Needs Display over other apps permission; an ongoing notification has a Hide action. Use for 'floating bubble on karo', 'bubble band karo', 'overlay bubble status'.",
+                JSONObject()
+                    .put("action", prop("STRING", "on, off, toggle or status, default status", listOf("on", "off", "toggle", "status")))
+            )
+        )
+        .put(
+            function(
+                "share_inbox",
+                "Inspect text and files shared to Nova from the Android share sheet. Shared content is auto-saved and opened in chat when the user shares to Nova. action=latest (or show/get with id), list (optional count), search (query), status, remove/delete (id), clear. Use for 'kya share kiya tha', 'shared files dikhao', 'share inbox search karo', 'share inbox clear karo'.",
+                JSONObject()
+                    .put("action", prop("STRING", "latest, list, search, status, remove/delete or clear", listOf("latest", "list", "search", "status", "remove", "delete", "clear")))
+                    .put("id", prop("STRING", "Shared item id, e.g. sh123456"))
+                    .put("query", prop("STRING", "Search keyword"))
+                    .put("count", prop("INTEGER", "Max items for list, default 8"))
+            )
+        )
 
     fun declarations(): JSONArray {
         val all = builtinDeclarations()
@@ -1140,7 +1265,9 @@ object ToolRunner {
         "location", "scan_qr", "screen_time", "send_whatsapp",
         "read_file", "list_files", "email", "health_data", "expenses",
         "pc_control", "smart_home", "memory_sync", "auto_reply", "birthdays",
-        "habits", "doc_scan", "voice_guardian", "generate_image"
+        "habits", "doc_scan", "voice_guardian", "generate_image",
+        "clipboard_ai", "macro_recorder", "file_manager", "pdf_image_toolkit",
+        "screenshot_ai", "share_inbox"
     )
     private val worker: ExecutorService = Executors.newCachedThreadPool()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -1399,6 +1526,29 @@ object ToolRunner {
                 val result = VoiceGuardian.tool(appContext, args)
                 mainHandler.post { callback(result) }
             }
+            "clipboard_ai" -> worker.execute {
+                val result = ClipboardAiTool.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "macro_recorder" -> worker.execute {
+                val result = MacroTool.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "file_manager" -> worker.execute {
+                val result = FileManagerTool.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "pdf_image_toolkit" -> worker.execute {
+                val result = PdfImageToolkit.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "screenshot_ai" -> ScreenshotAi.command(appContext, args) { result ->
+                mainHandler.post { callback(result) }
+            }
+            "share_inbox" -> worker.execute {
+                val result = ShareInbox.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
             else -> mainHandler.post { callback(execute(appContext, name, args)) }
         }
     }
@@ -1493,6 +1643,15 @@ object ToolRunner {
             "habits" -> fail("habits must be called asynchronously")
             "doc_scan" -> fail("doc_scan must be called asynchronously")
             "voice_guardian" -> fail("voice_guardian must be called asynchronously")
+            "screen_recorder" -> ScreenRecorder.command(context, args)
+            "focus_automation" -> FocusAutomation.command(context, args)
+            "floating_bubble" -> FloatingBubble.command(context, args)
+            "clipboard_ai" -> fail("clipboard_ai must be called asynchronously")
+            "macro_recorder" -> fail("macro_recorder must be called asynchronously")
+            "file_manager" -> fail("file_manager must be called asynchronously")
+            "pdf_image_toolkit" -> fail("pdf_image_toolkit must be called asynchronously")
+            "screenshot_ai" -> fail("screenshot_ai must be called asynchronously")
+            "share_inbox" -> fail("share_inbox must be called asynchronously")
             "read_sms" -> SmsTool.read(context, args)
             "contacts" -> ContactsTool.search(context, args)
             "add_contact" -> ContactsTool.add(context, args)

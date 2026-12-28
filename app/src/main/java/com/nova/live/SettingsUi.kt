@@ -16,6 +16,7 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -1100,6 +1101,37 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
             host.settingsPermission("accessibility")
         }))
         box.addView(screen)
+
+        box.addView(sectionLabel("PHONE AUTOMATION"))
+        val automation = card(0)
+        automation.addView(actionRow("accessibility", NovaUi.violet, "Accessibility service", "clipboard history, macros, screen read/tap", {
+            host.settingsPermission("accessibility")
+        }))
+        automation.addView(NovaUi.hRule(activity))
+        automation.addView(actionRow("download", NovaUi.sky, "Files access", "file_manager, pdf_image_toolkit — shared storage", {
+            host.settingsPermission("files")
+        }))
+        automation.addView(NovaUi.hRule(activity))
+        automation.addView(actionRow("phone", NovaUi.amber, "Display over other apps", "floating_bubble — draggable Nova bubble", {
+            host.settingsPermission("overlay")
+        }))
+        automation.addView(NovaUi.hRule(activity))
+        automation.addView(actionRow("chat", NovaUi.green, "Floating bubble", if (FloatingBubbleService.running) "ON hai — tap karke band karo" else "OFF hai — tap karke on karo", {
+            val res = FloatingBubble.command(
+                activity,
+                JSONObject().put("action", if (FloatingBubbleService.running) "off" else "on")
+            )
+            host.settingsToast(res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" })
+        }))
+        automation.addView(NovaUi.hRule(activity))
+        automation.addView(actionRow("clip", NovaUi.accent, "Clipboard history", "clipboard_ai — copied text, search aur AI actions", {
+            val res = ClipboardAiTool.command(activity, JSONObject().put("action", "status"))
+            host.settingsToast(res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" })
+        }))
+        automation.addView(textDesc("Phone Automation tools: clipboard_ai, macro_recorder, file_manager, pdf_image_toolkit, screen_recorder, screenshot_ai, focus_automation, floating_bubble aur share_inbox. DND aur brightness ke liye SYSTEM & NOTIFICATIONS section dekho.").apply {
+            setPadding(0, dp(8), 0, 0)
+        })
+        box.addView(automation)
 
         box.addView(sectionLabel("SYSTEM & NOTIFICATIONS"))
         val system = card(0)
