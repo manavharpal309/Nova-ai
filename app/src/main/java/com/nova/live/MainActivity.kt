@@ -163,6 +163,8 @@ class MainActivity : Activity() {
     private var pendingSharePrompt: String? = null
     private var batteryHintShown = false
     private var slowNetworkWarned = false
+    private var directUpdateRunning = false
+    private var directUpdateDialog: AlertDialog? = null
 
     private val liveListener = object : LiveSession.Listener {
         override fun onOpen() {
@@ -583,6 +585,7 @@ class MainActivity : Activity() {
         if (::scanPage.isInitialized) scanPage.onResume()
         maybeAskTermuxPermission()
         handleWakeExtras(intent)
+        maybeHandleDirectUpdate()
         if (pendingWidgetAction != null) consumePendingWidgetAction()
         if (setupWakeRequested) {
             setupWakeRequested = false
@@ -610,6 +613,7 @@ class MainActivity : Activity() {
         refreshDiag()
         lastAgentRev = -1
         refreshAgentUi()
+        Updater.autoCheckAndNotify(this)
     }
 
     private fun applyWindowTheme() {
@@ -628,6 +632,7 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleWakeExtras(intent)
+        if (resumed) main.post { maybeHandleDirectUpdate() }
         if (resumed && pendingWake) {
             main.post { consumePendingWake() }
         }
@@ -690,6 +695,48 @@ class MainActivity : Activity() {
         if (pendingSharePrompt != null && resumed) {
             main.post { consumePendingShare() }
         }
+    }
+
+    private fun maybeHandleDirectUpdate() {
+        val source = intent ?: return
+        if (!source.getBooleanExtra(Updater.EXTRA_DIRECT_UPDATE, false)) return
+        source.removeExtra(Updater.EXTRA_DIRECT_UPDATE)
+        if (directUpdateRunning) return
+        directUpdateRunning = true
+        val url = Updater.feedUrl(this)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Nova update")
+            .setMessage("Update check aur download start ho raha hai…")
+            .setNegativeButton("Hide") { d, _ -> d.dismiss() }
+            .setOnDismissListener { directUpdateDialog = null }
+            .create()
+        directUpdateDialog = dialog
+        try {
+            dialog.show()
+        } catch (_: Throwable) {
+        }
+        Updater.checkAndInstall(this, url, { ok, msg ->
+            runOnUiThread {
+                directUpdateRunning = false
+                try {
+                    if (dialog.isShowing) dialog.dismiss()
+                } catch (_: Throwable) {
+                }
+                directUpdateDialog = null
+                toast(msg)
+                if (!ok) Diag.report(this, "Update", msg)
+            }
+        }, { pct ->
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                try {
+                    if (dialog.isShowing) {
+                        dialog.setMessage("Download $pct% — slow net par thoda time lag sakta hai")
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+        })
     }
 
     private fun consumePendingShare() {

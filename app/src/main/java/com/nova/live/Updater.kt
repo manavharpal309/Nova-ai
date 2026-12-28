@@ -1,6 +1,9 @@
 package com.nova.live
 
+import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -25,16 +28,24 @@ import java.util.concurrent.atomic.AtomicLong
 
 object Updater {
     const val DEFAULT_FEED_URL = "https://raw.githubusercontent.com/manavharpal309/Nova-ai/main/update.json"
-    private const val UA = "Nova/2.46 (Android)"
+    const val ACTION_DIRECT_UPDATE = "com.nova.live.action.DIRECT_UPDATE"
+    const val EXTRA_DIRECT_UPDATE = "direct_update"
+    private const val UA = "Nova/2.47 (Android)"
     private const val UPDATE_NOTIF_ID = 7741
+    private const val UPDATE_AVAILABLE_NOTIF_ID = 7742
+    private const val UPDATE_CHANNEL = "nova_update"
     private const val CHUNK_SIZE = 512L * 1024L
-    private const val PARALLEL_CHUNKS = 8
+    private const val PARALLEL_CHUNKS = 16
+    private const val CHUNK_ATTEMPTS = 6
+    private const val AUTO_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
+    private const val NOTIFY_COOLDOWN_MS = 12L * 60L * 60L * 1000L
+    @Volatile private var downloadInProgress = false
     private val main = Handler(Looper.getMainLooper())
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
             .callTimeout(0, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
@@ -220,7 +231,7 @@ object Updater {
     ) {
         val expected = end - start
         var lastError: Throwable? = null
-        for (attempt in 1..4) {
+        for (attempt in 1..CHUNK_ATTEMPTS) {
             var written = 0L
             try {
                 val request = Request.Builder()
@@ -251,9 +262,9 @@ object Updater {
             } catch (t: Throwable) {
                 lastError = t
                 progress.addAndGet(-written)
-                if (attempt < 4) {
+                if (attempt < CHUNK_ATTEMPTS) {
                     try {
-                        Thread.sleep(1000L * attempt)
+                        Thread.sleep(minOf(1000L * attempt, 4000L))
                     } catch (_: InterruptedException) {
                         break
                     }
@@ -366,6 +377,102 @@ object Updater {
         return "Naya version download ho gaya — install prompt khol diya, Install dabao"
     }
 
+    private fun ensureUpdateChannel(ctx: Context) {
+        try {
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            if (nm.getNotificationChannel(UPDATE_CHANNEL) == null) {
+                val ch = NotificationChannel(
+                    UPDATE_CHANNEL,
+                    "Nova Updates",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                )
+                ch.description = "Nova app update notifications"
+                nm.createNotificationChannel(ch)
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun cancelAvailableNotif(ctx: Context) {
+        try {
+            (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
+                ?.cancel(UPDATE_AVAILABLE_NOTIF_ID)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun notifyAvailable(ctx: Context, result: JSONObject) {
+        try {
+            ensureUpdateChannel(ctx)
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val versionName = result.optString("versionName", "Naya")
+            val notes = result.optString("notes", "").trim()
+            val launch = Intent(ctx, MainActivity::class.java).apply {
+                action = ACTION_DIRECT_UPDATE
+                putExtra(EXTRA_DIRECT_UPDATE, true)
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            val pi = PendingIntent.getActivity(
+                ctx,
+                UPDATE_AVAILABLE_NOTIF_ID,
+                launch,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(ctx, UPDATE_CHANNEL)
+            } else {
+                Notification.Builder(ctx)
+            }
+            val detail = if (notes.isBlank()) {
+                "Tap karo — direct download aur install prompt kholo"
+            } else {
+                "Tap karo — direct download. $notes"
+            }
+            builder.setSmallIcon(android.R.drawable.stat_notify_sync)
+                .setContentTitle("Nova $versionName update available")
+                .setContentText("Tap karo — direct download aur install")
+                .setStyle(Notification.BigTextStyle().bigText("Nova $versionName update available. $detail"))
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+            nm.notify(UPDATE_AVAILABLE_NOTIF_ID, builder.build())
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun autoCheckAndNotify(ctx0: Context, force: Boolean = false) {
+        val ctx = appCtx(ctx0)
+        val prefs = Prefs.get(ctx)
+        val now = System.currentTimeMillis()
+        val lastCheck = prefs.getLong(Prefs.KEY_UPDATE_LAST_CHECK, 0L)
+        if (!force && lastCheck > 0L && lastCheck <= now && now - lastCheck < AUTO_CHECK_INTERVAL_MS) return
+        Thread {
+            try {
+                val result = check(ctx, feedUrl(ctx))
+                if (!result.optBoolean("ok", false)) return@Thread
+                Prefs.get(ctx).edit().putLong(Prefs.KEY_UPDATE_LAST_CHECK, System.currentTimeMillis()).apply()
+                if (!result.optBoolean("available", false)) {
+                    cancelAvailableNotif(ctx)
+                    return@Thread
+                }
+                if (downloadInProgress) return@Thread
+                val code = result.optInt("versionCode", 0)
+                if (code <= 0) return@Thread
+                val p = Prefs.get(ctx)
+                val lastCode = p.getInt(Prefs.KEY_UPDATE_NOTIFIED_CODE, 0)
+                val lastAt = p.getLong(Prefs.KEY_UPDATE_NOTIFIED_AT, 0L)
+                if (lastCode == code && lastAt > 0L && lastAt <= now && now - lastAt < NOTIFY_COOLDOWN_MS) {
+                    return@Thread
+                }
+                p.edit()
+                    .putInt(Prefs.KEY_UPDATE_NOTIFIED_CODE, code)
+                    .putLong(Prefs.KEY_UPDATE_NOTIFIED_AT, now)
+                    .apply()
+                notifyAvailable(ctx, result)
+            } catch (_: Throwable) {
+            }
+        }.start()
+    }
+
     fun checkAndInstall(
         ctx0: Context,
         url: String,
@@ -373,6 +480,8 @@ object Updater {
         onProgress: (Int) -> Unit = {}
     ) {
         val ctx = appCtx(ctx0)
+        downloadInProgress = true
+        cancelAvailableNotif(ctx)
         Thread {
             var ok = false
             var message = ""
@@ -382,6 +491,7 @@ object Updater {
                 if (!result.optBoolean("ok", false)) {
                     message = result.optString("error", "Update check failed")
                 } else if (!result.optBoolean("available", false)) {
+                    cancelAvailableNotif(ctx)
                     message = "Aap latest version (${result.optString("currentName", currentVersionName(ctx))}) par ho"
                     ok = true
                 } else {
@@ -435,6 +545,7 @@ object Updater {
             } catch (t: Throwable) {
                 message = "Update failed: ${t.message ?: t.javaClass.simpleName}"
             } finally {
+                downloadInProgress = false
                 if (notifyShown) cancelDownloadNotif(ctx)
             }
             main.post { callback(ok, message) }
