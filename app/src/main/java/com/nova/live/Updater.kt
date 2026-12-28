@@ -1,5 +1,6 @@
 package com.nova.live
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -7,26 +8,36 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 object Updater {
-    private val JSON = "application/json; charset=utf-8".toMediaType()
+    const val DEFAULT_FEED_URL = "https://raw.githubusercontent.com/manavharpal309/Nova-ai/main/update.json"
+    private const val UA = "Nova/2.45 (Android)"
+    private const val UPDATE_NOTIF_ID = 7741
+    private const val CHUNK_SIZE = 512L * 1024L
+    private const val PARALLEL_CHUNKS = 8
     private val main = Handler(Looper.getMainLooper())
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(120, TimeUnit.SECONDS)
-            .callTimeout(240, TimeUnit.SECONDS)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(0, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
             .build()
     }
 
@@ -41,7 +52,7 @@ object Updater {
     private fun appCtx(context: Context): Context = context.applicationContext
 
     fun feedUrl(ctx: Context): String =
-        Prefs.get(ctx).getString(Prefs.KEY_UPDATE_URL, "").orEmpty().trim()
+        Prefs.get(ctx).getString(Prefs.KEY_UPDATE_URL, "").orEmpty().trim().ifEmpty { DEFAULT_FEED_URL }
 
     fun saveFeedUrl(ctx: Context, url: String) {
         Prefs.get(ctx).edit().putString(Prefs.KEY_UPDATE_URL, url.trim()).apply()
@@ -99,17 +110,14 @@ object Updater {
     }
 
     fun check(ctx: Context, url: String): JSONObject {
-        val feed = url.trim()
-        if (feed.isEmpty()) {
-            return JSONObject().put("ok", false).put("error", "Pehle update feed URL save karo")
-        }
+        val feed = url.trim().ifEmpty { DEFAULT_FEED_URL }
         if (!feed.startsWith("http://") && !feed.startsWith("https://")) {
             return JSONObject().put("ok", false).put("error", "Feed URL http:// ya https:// se start hona chahiye")
         }
         return try {
             val request = Request.Builder()
                 .url(feed)
-                .header("User-Agent", "Nova/2.25 (Android)")
+                .header("User-Agent", UA)
                 .get()
                 .build()
             client.newCall(request).execute().use { response ->
@@ -145,24 +153,173 @@ object Updater {
         return File(dir, "nova-update.apk")
     }
 
-    private fun download(ctx: Context, url: String): File {
-        val target = apkFile(ctx)
-        val temp = File(target.parentFile, "nova-update.apk.tmp")
+    private fun probeSize(url: String): Pair<Long, Boolean> {
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", "Nova/2.25 (Android)")
+            .header("User-Agent", UA)
+            .header("Range", "bytes=0-0")
+            .get()
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (response.code == 206) {
+                val total = response.header("Content-Range").orEmpty()
+                    .substringAfterLast('/').toLongOrNull() ?: -1L
+                return total to (total > 0L)
+            }
+            if (response.isSuccessful) {
+                return (response.body?.contentLength() ?: -1L) to false
+            }
+            if (response.code != 416) throw IllegalStateException("APK download HTTP ${response.code}")
+        }
+        return -1L to false
+    }
+
+    private fun downloadSingle(url: String, temp: File, onProgress: (Int) -> Unit) {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", UA)
             .get()
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IllegalStateException("APK download HTTP ${response.code}")
             val body = response.body ?: throw IllegalStateException("APK download body missing")
+            val total = body.contentLength()
+            var done = 0L
+            var lastPct = -1
             FileOutputStream(temp).use { out ->
-                body.byteStream().use { input -> input.copyTo(out) }
+                body.byteStream().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        out.write(buffer, 0, read)
+                        done += read
+                        if (total > 0L) {
+                            val pct = ((done * 100) / total).toInt().coerceIn(0, 100)
+                            if (pct != lastPct) {
+                                lastPct = pct
+                                try {
+                                    onProgress(pct)
+                                } catch (_: Throwable) {
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
-        if (temp.length() < 10_000L) {
+    }
+
+    private fun downloadChunk(
+        url: String,
+        start: Long,
+        end: Long,
+        temp: File,
+        progress: AtomicLong,
+        report: (Long) -> Unit
+    ) {
+        val expected = end - start
+        var lastError: Throwable? = null
+        for (attempt in 1..4) {
+            var written = 0L
+            try {
+                val request = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", UA)
+                    .header("Range", "bytes=$start-${end - 1}")
+                    .get()
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    if (response.code != 206) throw IllegalStateException("Chunk HTTP ${response.code}")
+                    val body = response.body ?: throw IllegalStateException("Chunk body missing")
+                    RandomAccessFile(temp, "rw").use { raf ->
+                        raf.seek(start)
+                        body.byteStream().use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                raf.write(buffer, 0, read)
+                                written += read
+                                report(progress.addAndGet(read.toLong()))
+                            }
+                        }
+                    }
+                }
+                if (written != expected) throw IllegalStateException("Chunk adhura reh gaya")
+                return
+            } catch (t: Throwable) {
+                lastError = t
+                progress.addAndGet(-written)
+                if (attempt < 4) {
+                    try {
+                        Thread.sleep(1000L * attempt)
+                    } catch (_: InterruptedException) {
+                        break
+                    }
+                }
+            }
+        }
+        throw lastError ?: IllegalStateException("Chunk download failed")
+    }
+
+    private fun downloadParallel(url: String, total: Long, temp: File, onProgress: (Int) -> Unit) {
+        RandomAccessFile(temp, "rw").use { it.setLength(total) }
+        val progress = AtomicLong(0L)
+        val lastPct = AtomicInteger(-1)
+        val report: (Long) -> Unit = { done ->
+            val pct = ((done * 100) / total).toInt().coerceIn(0, 100)
+            if (lastPct.getAndSet(pct) != pct) {
+                try {
+                    onProgress(pct)
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        val pool = Executors.newFixedThreadPool(PARALLEL_CHUNKS) { r ->
+            Thread(r, "nova-update-part").apply { isDaemon = true }
+        }
+        try {
+            val futures = ArrayList<Future<*>>()
+            var start = 0L
+            while (start < total) {
+                val end = minOf(start + CHUNK_SIZE, total)
+                val s = start
+                val e = end
+                futures.add(pool.submit(Runnable { downloadChunk(url, s, e, temp, progress, report) }))
+                start = end
+            }
+            for (future in futures) {
+                try {
+                    future.get()
+                } catch (e: ExecutionException) {
+                    throw (e.cause ?: e)
+                }
+            }
+            report(total)
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    private fun download(ctx: Context, url: String, onProgress: (Int) -> Unit): File {
+        val target = apkFile(ctx)
+        val temp = File(target.parentFile, "nova-update.apk.tmp")
+        if (temp.exists()) temp.delete()
+        val (total, ranged) = probeSize(url)
+        if (ranged && total > 2L * 1024L * 1024L) {
+            downloadParallel(url, total, temp, onProgress)
+        } else {
+            downloadSingle(url, temp, onProgress)
+        }
+        val size = temp.length()
+        if (size < 10_000L) {
             temp.delete()
             throw IllegalStateException("Downloaded APK bahut chhota hai")
+        }
+        if (total > 0L && size != total) {
+            temp.delete()
+            throw IllegalStateException("APK download adhura hai ($size/$total)")
         }
         if (target.exists()) target.delete()
         if (!temp.renameTo(target)) {
@@ -170,6 +327,24 @@ object Updater {
             temp.delete()
         }
         return target
+    }
+
+    private fun notifyDownload(ctx: Context, pct: Int) {
+        NovaNotify.notify(
+            ctx,
+            UPDATE_NOTIF_ID,
+            "Nova update download",
+            "$pct% complete — download chal raha hai, app khuli rakho",
+            ongoing = true
+        )
+    }
+
+    private fun cancelDownloadNotif(ctx: Context) {
+        try {
+            (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
+                ?.cancel(UPDATE_NOTIF_ID)
+        } catch (_: Throwable) {
+        }
     }
 
     private fun launchInstaller(ctx: Context): String {
@@ -191,11 +366,17 @@ object Updater {
         return "Naya version download ho gaya — install prompt khol diya, Install dabao"
     }
 
-    fun checkAndInstall(ctx0: Context, url: String, callback: (Boolean, String) -> Unit) {
+    fun checkAndInstall(
+        ctx0: Context,
+        url: String,
+        callback: (Boolean, String) -> Unit,
+        onProgress: (Int) -> Unit = {}
+    ) {
         val ctx = appCtx(ctx0)
         Thread {
             var ok = false
-            var message: String
+            var message = ""
+            var notifyShown = false
             try {
                 val result = check(ctx, url)
                 if (!result.optBoolean("ok", false)) {
@@ -211,7 +392,17 @@ object Updater {
                         notes = result.optString("notes"),
                         sha256 = result.optString("sha256")
                     )
-                    val file = download(ctx, info.url)
+                    notifyShown = true
+                    notifyDownload(ctx, 0)
+                    val file = download(ctx, info.url) { pct ->
+                        notifyDownload(ctx, pct)
+                        try {
+                            onProgress(pct)
+                        } catch (_: Throwable) {
+                        }
+                    }
+                    notifyShown = false
+                    cancelDownloadNotif(ctx)
                     if (info.sha256.isNotBlank() &&
                         !sha256(file).equals(info.sha256, ignoreCase = true)
                     ) {
@@ -243,6 +434,8 @@ object Updater {
                 }
             } catch (t: Throwable) {
                 message = "Update failed: ${t.message ?: t.javaClass.simpleName}"
+            } finally {
+                if (notifyShown) cancelDownloadNotif(ctx)
             }
             main.post { callback(ok, message) }
         }.start()

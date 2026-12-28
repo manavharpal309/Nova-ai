@@ -1772,8 +1772,8 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
 
         val updateCard = card(12)
         updateCard.addView(textTitle("App Updater"))
-        updateCard.addView(textDesc("Update feed JSON URL do (format: {\"versionCode\":127,\"versionName\":\"2.26\",\"url\":\"https://.../nova.apk\",\"notes\":\"...\",\"sha256\":\"optional\"}). Check karte hi naya APK download hoke install prompt khulega."))
-        val feedField = plainField("https://example.com/nova-update.json", Updater.feedUrl(activity))
+        updateCard.addView(textDesc("Default update feed set hai — bas Check update dabao. Apna feed chahiye to JSON URL daalo (format: {\"versionCode\":127,\"versionName\":\"2.26\",\"url\":\"https://.../nova.apk\",\"notes\":\"...\",\"sha256\":\"optional\"}). Naya APK fast download hoke install prompt khulega."))
+        val feedField = plainField("Update feed URL", Updater.feedUrl(activity))
         updateCard.addView(feedField)
         val updateBtns = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1788,18 +1788,18 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
         }, 44), LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(5) })
         lateinit var checkUpdateBtn: TextView
         checkUpdateBtn = NovaUi.primaryButton(activity, "Check update", {
-            val url = feedField.text.toString().trim()
-            if (url.isBlank()) {
-                host.settingsToast("Pehle update feed URL daalo")
-            } else {
-                Updater.saveFeedUrl(activity, url)
-                checkUpdateBtn.isEnabled = false
-                host.settingsToast("Update check ho raha hai…")
-                Updater.checkAndInstall(activity, url) { _, msg ->
-                    checkUpdateBtn.isEnabled = true
-                    host.settingsToast(msg)
-                }
-            }
+            val url = feedField.text.toString().trim().ifEmpty { Updater.DEFAULT_FEED_URL }
+            Updater.saveFeedUrl(activity, url)
+            checkUpdateBtn.isEnabled = false
+            checkUpdateBtn.text = "Checking…"
+            host.settingsToast("Update check ho raha hai…")
+            Updater.checkAndInstall(activity, url, { _, msg ->
+                checkUpdateBtn.isEnabled = true
+                checkUpdateBtn.text = "Check update"
+                host.settingsToast(msg)
+            }, { pct ->
+                checkUpdateBtn.post { checkUpdateBtn.text = "Download $pct%" }
+            })
         }, 44)
         updateBtns.addView(checkUpdateBtn, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(5) })
         updateCard.addView(updateBtns)
