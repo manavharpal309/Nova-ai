@@ -233,6 +233,24 @@
         </service>
 
         <service
+            android:name=".ExpenseAgentService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="On-device daily expense summary notification" />
+        </service>
+
+        <service
+            android:name=".BillAgentService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="On-device bill and subscription reminder notification" />
+        </service>
+
+        <service
             android:name=".NotificationTriageService"
             android:exported="false"
             android:foregroundServiceType="specialUse">

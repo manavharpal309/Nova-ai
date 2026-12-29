@@ -19,7 +19,8 @@ object AgentSpeed {
         "list_files", "read_file", "health_data", "memory", "mood", "calendar",
         "qr_code", "permission_audit", "phishing_scan", "security_recon", "github",
         "visual_memory", "study", "portfolio", "travel", "relationship", "media_cast",
-        "plugin_store", "medication", "weekly_review", "device_health"
+        "plugin_store", "medication", "weekly_review", "device_health",
+        "expense_agent", "bill_agent"
     )
 
     fun isSimpleGoal(goal: String): Boolean {

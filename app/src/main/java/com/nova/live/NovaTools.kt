@@ -275,6 +275,27 @@ object NovaTools {
         )
         .put(
             function(
+                "expense_agent",
+                "Daily Expense Agent: summarizes today's spending, recent transactions, month-to-date spend vs budget and gives saving suggestions — all free and on-device. Actions: summary (default alternative) returns the full expense update now; on with time HH:MM (default 21:30) and repeat daily|weekdays enables a daily background summary notification; off disables; status shows settings and next run; test sends one now. Use for 'expense agent on karo', 'roz raat 9:30 baje kharcha summary bhejo', 'aaj ka kharcha summary do'.",
+                JSONObject()
+                    .put("action", prop("STRING", "status, summary, on, off or test", listOf("status", "summary", "on", "off", "test")))
+                    .put("time", prop("STRING", "Daily summary time in 24-hour HH:MM, default 21:30"))
+                    .put("repeat", prop("STRING", "daily or weekdays", listOf("daily", "weekdays")))
+            )
+        )
+        .put(
+            function(
+                "bill_agent",
+                "Bill & Subscription Agent: tracks subscription due dates and reminds about overdue and upcoming bills. Actions: summary (alias due/check) returns overdue bills, bills due in the next N days, total due, monthly subscription total and suggestions; on with time HH:MM (default 09:00), repeat daily|weekdays and optional days (1-30, default 7) enables a daily background reminder notification; off disables; status shows settings and next run; test sends one now. Use for 'bill agent on karo', 'bill reminder subah 9 baje', 'kaun sa bill due hai', 'subscription renewal reminder'.",
+                JSONObject()
+                    .put("action", prop("STRING", "status, summary, on, off or test", listOf("status", "summary", "on", "off", "test")))
+                    .put("time", prop("STRING", "Daily reminder time in 24-hour HH:MM, default 09:00"))
+                    .put("repeat", prop("STRING", "daily or weekdays", listOf("daily", "weekdays")))
+                    .put("days", prop("INTEGER", "Due window in days (1-30), default 7"))
+            )
+        )
+        .put(
+            function(
                 "notification_triage",
                 "Notification Triage Agent: classify active notifications into urgent, important, promo/spam and other, dismiss spam and draft replies — all on-device and free. Use action=summary for 'notifications triage karo', 'important notifications batao', 'notification summary'; action=clean for 'spam notifications hatao' or 'promo notifications clear karo' (dismisses promo/spam notifications only); action=drafts for suggested replies to replyable messages; action=on with optional time HH:MM (default 20:00), repeat daily|weekdays, auto_dismiss true/false (auto-clean promo at scheduled run) and urgent_alerts true/false (instant alert on urgent notifications while ON); action=off disables; action=status checks settings and next run; action=test sends a triage summary now. Needs Notification access.",
                 JSONObject()
@@ -1626,7 +1647,7 @@ object ToolRunner {
 
     private val ASYNC_TOOLS = setOf(
         "get_weather", "screen_vision", "translate_screen",
-        "translate_text", "get_news", "daily_briefing", "morning_briefing", "routine", "night_review", "weekly_review", "device_health", "notification_triage",
+        "translate_text", "get_news", "daily_briefing", "morning_briefing", "routine", "night_review", "weekly_review", "device_health", "expense_agent", "bill_agent", "notification_triage",
         "notification_intelligence", "smart_reply", "email_agent", "call_screening", "telegram_discord", "voice_note_transcribe",
         "web_fetch", "live_rates", "qr_code", "camera_vision",
         "agent_task", "agent_control", "swarm", "council", "web_search", "wait",
@@ -1724,6 +1745,14 @@ object ToolRunner {
             }
             "device_health" -> worker.execute {
                 val result = DeviceHealth.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "expense_agent" -> worker.execute {
+                val result = ExpenseAgent.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "bill_agent" -> worker.execute {
+                val result = BillAgent.command(appContext, args)
                 mainHandler.post { callback(result) }
             }
             "notification_triage" -> worker.execute {
@@ -2021,6 +2050,8 @@ object ToolRunner {
             "night_review" -> NightReview.command(context, args)
             "weekly_review" -> WeeklyReview.command(context, args)
             "device_health" -> DeviceHealth.command(context, args)
+            "expense_agent" -> ExpenseAgent.command(context, args)
+            "bill_agent" -> BillAgent.command(context, args)
             "notification_triage" -> NotificationTriage.command(context, args)
             "notification_intelligence" -> NotificationIntelligence.command(context, args)
             "call_screening" -> CallScreeningTool.command(context, args)

@@ -1803,6 +1803,80 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
         healthCard.addView(healthBtns)
         box.addView(healthCard)
 
+        val expenseCard = card(12)
+        expenseCard.addView(textTitle("Expense Agent"))
+        expenseCard.addView(textDesc("Roz set time par kharcha update: aaj ka total aur transactions, is mahine ka total vs budget aur saving suggestions. Free, on-device."))
+        val expenseTimeField = plainField("Time 24-hour, e.g. 21:30", ExpenseAgent.configuredTime(activity))
+        expenseCard.addView(expenseTimeField)
+        expenseCard.addView(toggle("Sirf weekdays (Mon-Fri)", "Weekend par expense update band rahega", Prefs.KEY_EXPENSE_AGENT_WEEKDAYS, false))
+        expenseCard.addView(saveButton("Save & ON") {
+            val res = ExpenseAgent.enable(
+                activity,
+                expenseTimeField.text.toString(),
+                Prefs.get(activity).getBoolean(Prefs.KEY_EXPENSE_AGENT_WEEKDAYS, false)
+            )
+            host.settingsToast(res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" })
+        })
+        val expenseBtns = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        expenseBtns.addView(NovaUi.softButton(activity, "Test now", NovaUi.accent, {
+            if (ExpenseAgentService.start(activity)) {
+                host.settingsToast("Expense Update ban raha hai — notification check karo")
+            } else {
+                host.settingsToast("Expense Agent start nahi hua")
+            }
+        }, 44), LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(5) })
+        expenseBtns.addView(NovaUi.softButton(activity, "OFF", NovaUi.violet, {
+            val res = ExpenseAgent.disable(activity)
+            host.settingsToast(res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" })
+        }, 44), LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(5) })
+        expenseCard.addView(expenseBtns)
+        box.addView(expenseCard)
+
+        val billCard = card(12)
+        billCard.addView(textTitle("Bill & Subscription Agent"))
+        billCard.addView(textDesc("Roz set time par overdue aur aane wale bills ka reminder: total due, monthly subscription total aur bachat suggestions. Free, on-device."))
+        val billTimeField = plainField("Time 24-hour, e.g. 09:00", BillAgent.configuredTime(activity))
+        billCard.addView(billTimeField)
+        val billDaysField = plainField("Due window days (1-30)", BillAgent.configuredDays(activity).toString(), number = true)
+        billCard.addView(billDaysField)
+        billCard.addView(toggle("Sirf weekdays (Mon-Fri)", "Weekend par bill reminder band rahega", Prefs.KEY_BILL_AGENT_WEEKDAYS, false))
+        billCard.addView(saveButton("Save & ON") {
+            val days = billDaysField.text.toString().trim().toIntOrNull() ?: BillAgent.configuredDays(activity)
+            val res = BillAgent.enable(
+                activity,
+                billTimeField.text.toString(),
+                Prefs.get(activity).getBoolean(Prefs.KEY_BILL_AGENT_WEEKDAYS, false),
+                days
+            )
+            host.settingsToast(res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" })
+        })
+        val billBtns = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        billBtns.addView(NovaUi.softButton(activity, "Test now", NovaUi.accent, {
+            if (BillAgentService.start(activity)) {
+                host.settingsToast("Bill & Subscription Update ban raha hai — notification check karo")
+            } else {
+                host.settingsToast("Bill Agent start nahi hua")
+            }
+        }, 44), LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(5) })
+        billBtns.addView(NovaUi.softButton(activity, "OFF", NovaUi.violet, {
+            val res = BillAgent.disable(activity)
+            host.settingsToast(res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" })
+        }, 44), LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(5) })
+        billCard.addView(billBtns)
+        box.addView(billCard)
+
         val triageCard = card(12)
         triageCard.addView(textTitle("Notification Triage Agent"))
         triageCard.addView(textDesc("Notifications ko urgent, important, promo/spam me classify karta hai. Scheduled summary notification, promo auto-clean aur urgent alerts — sab on-device aur free. Notification access zaroori hai."))
