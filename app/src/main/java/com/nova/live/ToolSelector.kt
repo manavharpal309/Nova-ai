@@ -16,7 +16,7 @@ object ToolSelector {
         "get_weather", "web_search", "web_fetch",
         "memory", "mood", "persona",
         "agent_task", "agent_control", "schedule_agent", "trigger_agent", "routine",
-        "morning_briefing", "night_review", "daily_briefing",
+        "morning_briefing", "night_review", "weekly_review", "device_health", "daily_briefing",
         "clipboard_ai", "macro_recorder", "file_manager", "pdf_image_toolkit",
         "screen_recorder", "screenshot_ai", "focus_automation", "floating_bubble", "share_inbox",
         "deep_research", "price_tracker", "page_monitor", "rss_digest", "summarize_link", "doc_chat",
@@ -114,7 +114,11 @@ object ToolSelector {
         Regex("""\b(repo summary|repository summary|code search|search code|code me|code mein|function kahan|github search)\b""") to
             setOf("github"),
         Regex("""\b(geofence|location trigger|home trigger|ghar pahunch|jab main ghar|location.*trigger|trigger.*location)\b""") to
-            setOf("trigger_agent", "location")
+            setOf("trigger_agent", "location"),
+        Regex("""\b(weekly review|week(?:ly)? review|hafte ka review|hafte ka summary|saptah review|weekly report|weekly summary|week summary|pure hafte|is hafte ka)\b""") to
+            setOf("weekly_review"),
+        Regex("""\b(device health|phone health|battery check|battery health|battery status|battery level|storage check|storage status|storage full|ram check|ram status|free space|jagah bachi|junk files?|cleanup|phone slow|phone garam|memory full)\b""") to
+            setOf("device_health", "device_info")
     )
 
     fun select(query: String?): Set<String> {

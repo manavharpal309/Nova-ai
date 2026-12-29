@@ -253,6 +253,28 @@ object NovaTools {
         )
         .put(
             function(
+                "weekly_review",
+                "Set up or control the Weekly Review Agent. Runs in the background once a week and sends a notification with the last 7 days' summary: expenses and top categories, habits and water, upcoming reminders and calendar, screen time, subscriptions due, agent tasks, device health, and suggestions for next week — all free and on-device. Use action=on for 'weekly review on karo', 'har Sunday hafte ka summary bhejo'; optional time HH:MM (24-hour, default 20:00) and day sun/mon/tue/wed/thu/fri/sat (default sun). Use action=off to stop, action=status to check settings and next run, action=test to send a review now.",
+                JSONObject()
+                    .put("action", prop("STRING", "status, on, off or test", listOf("status", "on", "off", "test")))
+                    .put("time", prop("STRING", "Weekly review time in 24-hour HH:MM, default 20:00"))
+                    .put("day", prop("STRING", "Day of week: sun, mon, tue, wed, thu, fri or sat (default sun)"))
+                    .put("repeat", prop("STRING", "Optional alias for day, e.g. sun or sunday")),
+                listOf("action")
+            )
+        )
+        .put(
+            function(
+                "device_health",
+                "Device Health Agent: on-device check of battery, storage and RAM with a health score and cleanup suggestions. Actions: check (default) returns score, battery level/charging, storage free/total, RAM free/total and suggestions; on with time HH:MM (default 21:00) and repeat daily|weekdays enables a daily background check notification; off disables; status shows settings and next run; test sends one now. Use for 'device health check karo', 'battery aur storage status batao', 'storage full hai kya karo', 'phone slow hai'.",
+                JSONObject()
+                    .put("action", prop("STRING", "check, status, on, off or test", listOf("check", "status", "on", "off", "test")))
+                    .put("time", prop("STRING", "Daily check time in 24-hour HH:MM, default 21:00"))
+                    .put("repeat", prop("STRING", "daily or weekdays", listOf("daily", "weekdays")))
+            )
+        )
+        .put(
+            function(
                 "notification_triage",
                 "Notification Triage Agent: classify active notifications into urgent, important, promo/spam and other, dismiss spam and draft replies — all on-device and free. Use action=summary for 'notifications triage karo', 'important notifications batao', 'notification summary'; action=clean for 'spam notifications hatao' or 'promo notifications clear karo' (dismisses promo/spam notifications only); action=drafts for suggested replies to replyable messages; action=on with optional time HH:MM (default 20:00), repeat daily|weekdays, auto_dismiss true/false (auto-clean promo at scheduled run) and urgent_alerts true/false (instant alert on urgent notifications while ON); action=off disables; action=status checks settings and next run; action=test sends a triage summary now. Needs Notification access.",
                 JSONObject()
@@ -1604,7 +1626,7 @@ object ToolRunner {
 
     private val ASYNC_TOOLS = setOf(
         "get_weather", "screen_vision", "translate_screen",
-        "translate_text", "get_news", "daily_briefing", "morning_briefing", "routine", "night_review", "notification_triage",
+        "translate_text", "get_news", "daily_briefing", "morning_briefing", "routine", "night_review", "weekly_review", "device_health", "notification_triage",
         "notification_intelligence", "smart_reply", "email_agent", "call_screening", "telegram_discord", "voice_note_transcribe",
         "web_fetch", "live_rates", "qr_code", "camera_vision",
         "agent_task", "agent_control", "swarm", "council", "web_search", "wait",
@@ -1694,6 +1716,14 @@ object ToolRunner {
             }
             "night_review" -> worker.execute {
                 val result = NightReview.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "weekly_review" -> worker.execute {
+                val result = WeeklyReview.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "device_health" -> worker.execute {
+                val result = DeviceHealth.command(appContext, args)
                 mainHandler.post { callback(result) }
             }
             "notification_triage" -> worker.execute {
@@ -1989,6 +2019,8 @@ object ToolRunner {
             "morning_briefing" -> Briefing.command(context, args)
             "routine" -> Routine.command(context, args)
             "night_review" -> NightReview.command(context, args)
+            "weekly_review" -> WeeklyReview.command(context, args)
+            "device_health" -> DeviceHealth.command(context, args)
             "notification_triage" -> NotificationTriage.command(context, args)
             "notification_intelligence" -> NotificationIntelligence.command(context, args)
             "call_screening" -> CallScreeningTool.command(context, args)

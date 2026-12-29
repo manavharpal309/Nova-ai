@@ -3,13 +3,28 @@
 Goal: Nova ko reliable personal AI companion + phone agent banane ke liye step-by-step ProMax.
 Constraint: sirf phone (3.7GB RAM, 8 core, ~7.3GB free storage, no PC, no root).
 Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par install + test, phir OTA sync.
+Current: **v2.57 (versionCode 158)** — Weekly Review Agent + Device Health Agent.
+
+## Shipped (2.37 → 2.57)
+- 2.38: compact tool guide + smart tool loading (speed fix)
+- 2.39–2.42: Morning Briefing, Routine Scheduler, Night Review, Notification Triage agents
+- 2.43: Communication pack (notification intelligence, smart reply, email agent, call screening, Telegram/Discord, voice note transcriber)
+- 2.44: Phone Automation pack (clipboard AI, macro recorder, file manager, PDF/image toolkit, screen recorder, screenshot AI, focus automation, floating bubble, share inbox)
+- 2.45–2.48: chunked OTA download, auto update notification, update flow timeout retries + fallback
+- 2.46: Web & Research pack (deep research, price tracker, page monitor, RSS digest, link/doc chat)
+- 2.49–2.52: subscription tracker, Termux job logs/stop/restart, Security pack, Secure Vault, UPI screenshot parser, Security Recon, GitHub, Visual Memory, Study, Portfolio, Travel
+- 2.53: Relationship CRM, Media Cast, Location triggers, GitHub code search, Plugin Store, Medication
+- 2.54: onboarding wizard, default agent 50 steps / 600s budget
+- 2.55: Agent Speed upgrade (Quick Mode, simple-goal fast path, parallel read-only tools)
+- 2.56: full permission wizard with bulk runtime allow
+- 2.57: Weekly Review Agent + Device Health Agent
 
 ## Phase 0 — Base mazboot (abhi)
 - [ ] Nova 2.36 install + verify; purane APK delete (~750MB free)
-- [ ] Nova defaults: agent steps 50, time budget 600s, DeepSeek sub-agent ON (agar key hai)
-- [ ] Backup/export: prefs, memory, yaadein; restore test
-- [ ] Crash/battery/startup audit (Diagnostics screen, logcat)
-- [ ] GitHub repo + Actions cloud build (optional): APK cloud me bane, phone par sirf download/install
+- [x] Nova defaults: agent steps 50, time budget 600s, DeepSeek sub-agent ON (agar key hai)
+- [x] Backup/export: prefs, memory, yaadein; restore test
+- [ ] Crash/battery/startup audit (Diagnostics screen, logcat) — 2.57 se daily Device Health check
+- [x] GitHub repo + Actions cloud build (optional): APK cloud me bane, phone par sirf download/install
 
 ## Phase 1 — Voice & Guardian (top priority)
 - [ ] Voice Guardian: real-device tuning (owner 3-5 samples, Hindi/English, media/video filter, lock reliability)
@@ -19,9 +34,9 @@ Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par
 
 ## Phase 2 — Intelligence (Pro level)
 - [ ] LlmRouter upgrade: Gemini (live/vision) + DeepSeek/OpenCode (agent) + fallback free models; usage/cost guard
-- [ ] Agent reliability: plan/verify, tool retries, long-task checkpoint + resume (step/time limit ke baad)
+- [x] Agent reliability: plan/verify, tool retries, long-task checkpoint + resume (step/time limit ke baad)
 - [ ] Memory: facts + preferences + episodes + summaries (Yaadein/MemoryStore), auto recall, export/import
-- [ ] Proactive engine: useful routines/reminders/notifications, no spam
+- [x] Proactive engine: useful routines/reminders/notifications, no spam
 
 ## Phase 3 — 3D Nova presence
 - [ ] Current character ka 3D look: rigged stylized 3D humanoid ya 2.5D layered puppet (depth/parallax)
@@ -35,9 +50,9 @@ Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par
 - [ ] Screen vision/camera actions
 
 ## Phase 5 — Polish & release
-- [ ] UX: themes (Clay/Glass), onboarding, permission wizard, Hinglish copy consistency
+- [x] UX: themes (Clay/Glass), onboarding, permission wizard, Hinglish copy consistency
 - [ ] Security/privacy audit (keys, logs)
-- [ ] Unit tests + on-device smoke checklist; har release 2.37+ OTA
+- [x] Unit tests + on-device smoke checklist; har release 2.37+ OTA
 
 ## Phone-only tips
 - Heavy build se pehle background apps band + phone restart

@@ -48,6 +48,10 @@ object Proactive {
     }
 
     fun nextTriggerMillis(time: String, repeat: String, from: Long): Long {
+        if (repeat.startsWith("weekly")) {
+            val day = repeat.substringAfter(":", "sun")
+            return WeeklyReviewCore.nextWeeklyMillis(time, day, from)
+        }
         val parts = time.split(":")
         val hour = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 8
         val minute = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
@@ -782,6 +786,36 @@ class AgentAlarmReceiver : BroadcastReceiver() {
                             Thread {
                                 try {
                                     NightReview.deliver(ctx)
+                                } catch (_: Throwable) {
+                                } finally {
+                                    try {
+                                        pending.finish()
+                                    } catch (_: Throwable) {
+                                    }
+                                }
+                            }.start()
+                        }
+                    } else if (item.optString("kind") == "weekly_review") {
+                        if (!WeeklyReviewService.start(ctx)) {
+                            val pending = goAsync()
+                            Thread {
+                                try {
+                                    WeeklyReview.deliver(ctx)
+                                } catch (_: Throwable) {
+                                } finally {
+                                    try {
+                                        pending.finish()
+                                    } catch (_: Throwable) {
+                                    }
+                                }
+                            }.start()
+                        }
+                    } else if (item.optString("kind") == "device_health") {
+                        if (!DeviceHealthService.start(ctx)) {
+                            val pending = goAsync()
+                            Thread {
+                                try {
+                                    DeviceHealth.deliver(ctx)
                                 } catch (_: Throwable) {
                                 } finally {
                                     try {

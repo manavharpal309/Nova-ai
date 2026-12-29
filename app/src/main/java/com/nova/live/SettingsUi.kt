@@ -1734,6 +1734,75 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
         nightCard.addView(nightBtns)
         box.addView(nightCard)
 
+        val weeklyCard = card(12)
+        weeklyCard.addView(textTitle("Weekly Review Agent"))
+        weeklyCard.addView(textDesc("Har hafte set din/time par pichle 7 din ka summary: kharcha aur top categories, habits/paani, reminders, calendar, screen time, subscriptions due, agent tasks, device health aur agle hafte ke suggestions. Free, on-device."))
+        val weeklyTimeField = plainField("Time 24-hour, e.g. 20:00", WeeklyReview.configuredTime(activity))
+        val weeklyDayField = plainField("Day: sun, mon, tue, wed, thu, fri, sat", WeeklyReviewCore.weekdayLabel(WeeklyReview.configuredDay(activity)))
+        weeklyCard.addView(weeklyTimeField)
+        weeklyCard.addView(weeklyDayField)
+        weeklyCard.addView(saveButton("Save & ON") {
+            val res = WeeklyReview.enable(
+                activity,
+                weeklyTimeField.text.toString(),
+                weeklyDayField.text.toString()
+            )
+            host.settingsToast(res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" })
+        })
+        val weeklyBtns = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        weeklyBtns.addView(NovaUi.softButton(activity, "Test now", NovaUi.accent, {
+            if (WeeklyReviewService.start(activity)) {
+                host.settingsToast("Weekly Review ban raha hai — notification check karo")
+            } else {
+                host.settingsToast("Weekly Review start nahi hua")
+            }
+        }, 44), LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(5) })
+        weeklyBtns.addView(NovaUi.softButton(activity, "OFF", NovaUi.violet, {
+            val res = WeeklyReview.disable(activity)
+            host.settingsToast(res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" })
+        }, 44), LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(5) })
+        weeklyCard.addView(weeklyBtns)
+        box.addView(weeklyCard)
+
+        val healthCard = card(12)
+        healthCard.addView(textTitle("Device Health Agent"))
+        healthCard.addView(textDesc("Battery, storage aur RAM check karta hai, health score deta hai aur cleanup suggestions deta hai. Daily background check notification on kar sakte ho — sab on-device."))
+        val healthTimeField = plainField("Time 24-hour, e.g. 21:00", DeviceHealth.configuredTime(activity))
+        healthCard.addView(healthTimeField)
+        healthCard.addView(toggle("Sirf weekdays (Mon-Fri)", "Weekend par health check band rahega", Prefs.KEY_DEVICE_HEALTH_WEEKDAYS, false))
+        healthCard.addView(saveButton("Save & ON") {
+            val res = DeviceHealth.enable(
+                activity,
+                healthTimeField.text.toString(),
+                Prefs.get(activity).getBoolean(Prefs.KEY_DEVICE_HEALTH_WEEKDAYS, false)
+            )
+            host.settingsToast(res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" })
+        })
+        val healthBtns = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        healthBtns.addView(NovaUi.softButton(activity, "Check now", NovaUi.accent, {
+            val res = DeviceHealth.command(activity, org.json.JSONObject().put("action", "check"))
+            val text = res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" }
+            host.settingsToast(text.lineSequence().take(3).joinToString(" · "))
+        }, 44), LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(5) })
+        healthBtns.addView(NovaUi.softButton(activity, "OFF", NovaUi.violet, {
+            val res = DeviceHealth.disable(activity)
+            host.settingsToast(res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" })
+        }, 44), LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(5) })
+        healthCard.addView(healthBtns)
+        box.addView(healthCard)
+
         val triageCard = card(12)
         triageCard.addView(textTitle("Notification Triage Agent"))
         triageCard.addView(textDesc("Notifications ko urgent, important, promo/spam me classify karta hai. Scheduled summary notification, promo auto-clean aur urgent alerts — sab on-device aur free. Notification access zaroori hai."))

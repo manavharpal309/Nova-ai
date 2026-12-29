@@ -215,6 +215,24 @@
         </service>
 
         <service
+            android:name=".WeeklyReviewService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="On-device weekly review summary notification" />
+        </service>
+
+        <service
+            android:name=".DeviceHealthService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="On-device device health check notification" />
+        </service>
+
+        <service
             android:name=".NotificationTriageService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
