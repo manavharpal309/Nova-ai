@@ -182,6 +182,8 @@ object RelationshipTool {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply()
     }
 
+    fun all(ctx: Context): List<RelationshipCore.Person> = load(ctx)
+
     private fun resolve(people: List<RelationshipCore.Person>, args: JSONObject): Pair<RelationshipCore.Person?, JSONObject?> {
         val key = provided(args, "person", "name", "id", "contact")
         if (key.isEmpty()) {

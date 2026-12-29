@@ -251,6 +251,24 @@
         </service>
 
         <service
+            android:name=".HealthAgentService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="On-device daily health update notification" />
+        </service>
+
+        <service
+            android:name=".RelationshipAgentService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="On-device relationship follow-up reminder notification" />
+        </service>
+
+        <service
             android:name=".NotificationTriageService"
             android:exported="false"
             android:foregroundServiceType="specialUse">

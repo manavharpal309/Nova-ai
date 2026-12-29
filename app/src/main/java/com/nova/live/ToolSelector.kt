@@ -16,7 +16,7 @@ object ToolSelector {
         "get_weather", "web_search", "web_fetch",
         "memory", "mood", "persona",
         "agent_task", "agent_control", "schedule_agent", "trigger_agent", "routine",
-        "morning_briefing", "night_review", "weekly_review", "device_health", "expense_agent", "bill_agent", "daily_briefing",
+        "morning_briefing", "night_review", "weekly_review", "device_health", "expense_agent", "bill_agent", "health_agent", "relationship_agent", "daily_briefing",
         "clipboard_ai", "macro_recorder", "file_manager", "pdf_image_toolkit",
         "screen_recorder", "screenshot_ai", "focus_automation", "floating_bubble", "share_inbox",
         "deep_research", "price_tracker", "page_monitor", "rss_digest", "summarize_link", "doc_chat",
@@ -122,7 +122,11 @@ object ToolSelector {
         Regex("""\b(expense agent|kharcha agent|daily expense|expense update|expense reminder|daily kharcha|kharcha summary|expense report|budget alert|aaj ka kharcha|kharcha summary bhejo)\b""") to
             setOf("expense_agent", "expenses"),
         Regex("""\b(bill agent|bill reminder|subscription agent|subscription reminder|bill alert|bill due|due bill|renewal reminder|bill update|subscription update|bill bhar|bill bach|kaun sa bill|kaunsa bill)\b""") to
-            setOf("bill_agent", "expenses")
+            setOf("bill_agent", "expenses"),
+        Regex("""\b(health agent|health update|health reminder|weekly health|health report|health summary|mera health|health kitni|dawai.*(?:reminder|yaad|update)|paani.*(?:reminder|yaad|update)|water reminder|workout reminder|sleep reminder|medicine reminder)\b""") to
+            setOf("health_agent", "health_data", "medication", "habits"),
+        Regex("""\b(relationship agent|follow[- ]?up agent|followup agent|follow[- ]?up reminder|relationship reminder|relationship update|relationship summary|birthday follow[- ]?up|birthday reminder|in logon se baat nahi|baat nahi ki|stale contacts)\b""") to
+            setOf("relationship_agent", "relationship", "birthdays")
     )
 
     fun select(query: String?): Set<String> {

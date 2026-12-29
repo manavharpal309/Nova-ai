@@ -296,6 +296,28 @@ object NovaTools {
         )
         .put(
             function(
+                "health_agent",
+                "Health Agent: daily health update combining medicines (taken/pending/skipped), water vs goal, habits and Health Connect steps/sleep/workouts when available, plus a 7-day trend and suggestions — all free and on-device. Actions: summary (alias check/now) returns today's health update now; weekly returns a detailed 7-day health report; on with time HH:MM (default 20:00) and repeat daily|weekdays enables a daily background health update notification; off disables; status shows settings and next run; test sends one now. Use for 'health agent on karo', 'dawai paani workout sleep ka reminder', 'weekly health report do', 'mera health summary bhejo'.",
+                JSONObject()
+                    .put("action", prop("STRING", "status, summary, weekly, on, off or test", listOf("status", "summary", "weekly", "on", "off", "test")))
+                    .put("time", prop("STRING", "Daily update time in 24-hour HH:MM, default 20:00"))
+                    .put("repeat", prop("STRING", "daily or weekdays", listOf("daily", "weekdays")))
+            )
+        )
+        .put(
+            function(
+                "relationship_agent",
+                "Relationship Follow-up Agent: reminds about overdue and upcoming follow-ups/promises, birthdays in the next 30 days, people you have not contacted in a while, saved gift ideas and suggestions from the Relationship CRM — all free and on-device. Actions: summary (alias due/check) returns the follow-up update now; on with time HH:MM (default 10:00), repeat daily|weekdays, optional days (1-60, default 7, due window) and stale_days (1-365, default 30, no-contact threshold) enables a daily background reminder notification; off disables; status shows settings and next run; test sends one now. Use for 'relationship agent on karo', 'birthday follow-up reminder', 'in logon se baat nahi ki yaad dilao'.",
+                JSONObject()
+                    .put("action", prop("STRING", "status, summary, on, off or test", listOf("status", "summary", "on", "off", "test")))
+                    .put("time", prop("STRING", "Daily reminder time in 24-hour HH:MM, default 10:00"))
+                    .put("repeat", prop("STRING", "daily or weekdays", listOf("daily", "weekdays")))
+                    .put("days", prop("INTEGER", "Upcoming due window in days (1-60), default 7"))
+                    .put("stale_days", prop("INTEGER", "Remind about people not contacted for this many days (1-365), default 30"))
+            )
+        )
+        .put(
+            function(
                 "notification_triage",
                 "Notification Triage Agent: classify active notifications into urgent, important, promo/spam and other, dismiss spam and draft replies — all on-device and free. Use action=summary for 'notifications triage karo', 'important notifications batao', 'notification summary'; action=clean for 'spam notifications hatao' or 'promo notifications clear karo' (dismisses promo/spam notifications only); action=drafts for suggested replies to replyable messages; action=on with optional time HH:MM (default 20:00), repeat daily|weekdays, auto_dismiss true/false (auto-clean promo at scheduled run) and urgent_alerts true/false (instant alert on urgent notifications while ON); action=off disables; action=status checks settings and next run; action=test sends a triage summary now. Needs Notification access.",
                 JSONObject()
@@ -1647,7 +1669,7 @@ object ToolRunner {
 
     private val ASYNC_TOOLS = setOf(
         "get_weather", "screen_vision", "translate_screen",
-        "translate_text", "get_news", "daily_briefing", "morning_briefing", "routine", "night_review", "weekly_review", "device_health", "expense_agent", "bill_agent", "notification_triage",
+        "translate_text", "get_news", "daily_briefing", "morning_briefing", "routine", "night_review", "weekly_review", "device_health", "expense_agent", "bill_agent", "health_agent", "relationship_agent", "notification_triage",
         "notification_intelligence", "smart_reply", "email_agent", "call_screening", "telegram_discord", "voice_note_transcribe",
         "web_fetch", "live_rates", "qr_code", "camera_vision",
         "agent_task", "agent_control", "swarm", "council", "web_search", "wait",
@@ -1753,6 +1775,14 @@ object ToolRunner {
             }
             "bill_agent" -> worker.execute {
                 val result = BillAgent.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "health_agent" -> worker.execute {
+                val result = HealthAgent.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "relationship_agent" -> worker.execute {
+                val result = RelationshipAgent.command(appContext, args)
                 mainHandler.post { callback(result) }
             }
             "notification_triage" -> worker.execute {
@@ -2052,6 +2082,8 @@ object ToolRunner {
             "device_health" -> DeviceHealth.command(context, args)
             "expense_agent" -> ExpenseAgent.command(context, args)
             "bill_agent" -> BillAgent.command(context, args)
+            "health_agent" -> HealthAgent.command(context, args)
+            "relationship_agent" -> RelationshipAgent.command(context, args)
             "notification_triage" -> NotificationTriage.command(context, args)
             "notification_intelligence" -> NotificationIntelligence.command(context, args)
             "call_screening" -> CallScreeningTool.command(context, args)

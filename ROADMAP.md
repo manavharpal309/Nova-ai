@@ -3,9 +3,9 @@
 Goal: Nova ko reliable personal AI companion + phone agent banane ke liye step-by-step ProMax.
 Constraint: sirf phone (3.7GB RAM, 8 core, ~7.3GB free storage, no PC, no root).
 Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par install + test, phir OTA sync.
-Current: **v2.58 (versionCode 159)** — Expense Agent + Bill & Subscription Agent.
+Current: **v2.59 (versionCode 160)** — Health Agent + Relationship Follow-up Agent.
 
-## Shipped (2.37 → 2.57)
+## Shipped (2.37 → 2.59)
 - 2.38: compact tool guide + smart tool loading (speed fix)
 - 2.39–2.42: Morning Briefing, Routine Scheduler, Night Review, Notification Triage agents
 - 2.43: Communication pack (notification intelligence, smart reply, email agent, call screening, Telegram/Discord, voice note transcriber)
@@ -19,6 +19,7 @@ Current: **v2.58 (versionCode 159)** — Expense Agent + Bill & Subscription Age
 - 2.56: full permission wizard with bulk runtime allow
 - 2.57: Weekly Review Agent + Device Health Agent
 - 2.58: Expense Agent (daily kharcha update) + Bill & Subscription Agent (due/overdue reminders)
+- 2.59: Health Agent (dawai/paani/habits/sleep-workout + weekly health report) + Relationship Follow-up Agent (birthdays, follow-ups, promises, stale contacts)
 
 ## Phase 0 — Base mazboot (abhi)
 - [ ] Nova 2.36 install + verify; purane APK delete (~750MB free)

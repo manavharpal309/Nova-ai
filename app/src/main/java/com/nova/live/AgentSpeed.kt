@@ -20,7 +20,7 @@ object AgentSpeed {
         "qr_code", "permission_audit", "phishing_scan", "security_recon", "github",
         "visual_memory", "study", "portfolio", "travel", "relationship", "media_cast",
         "plugin_store", "medication", "weekly_review", "device_health",
-        "expense_agent", "bill_agent"
+        "expense_agent", "bill_agent", "health_agent", "relationship_agent"
     )
 
     fun isSimpleGoal(goal: String): Boolean {

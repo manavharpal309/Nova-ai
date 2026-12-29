@@ -855,6 +855,36 @@ class AgentAlarmReceiver : BroadcastReceiver() {
                                 }
                             }.start()
                         }
+                    } else if (item.optString("kind") == "health_agent") {
+                        if (!HealthAgentService.start(ctx)) {
+                            val pending = goAsync()
+                            Thread {
+                                try {
+                                    HealthAgent.deliver(ctx)
+                                } catch (_: Throwable) {
+                                } finally {
+                                    try {
+                                        pending.finish()
+                                    } catch (_: Throwable) {
+                                    }
+                                }
+                            }.start()
+                        }
+                    } else if (item.optString("kind") == "relationship_agent") {
+                        if (!RelationshipAgentService.start(ctx)) {
+                            val pending = goAsync()
+                            Thread {
+                                try {
+                                    RelationshipAgent.deliver(ctx)
+                                } catch (_: Throwable) {
+                                } finally {
+                                    try {
+                                        pending.finish()
+                                    } catch (_: Throwable) {
+                                    }
+                                }
+                            }.start()
+                        }
                     } else if (item.optString("kind") == "notification_triage") {
                         if (!NotificationTriageService.start(ctx)) {
                             val pending = goAsync()

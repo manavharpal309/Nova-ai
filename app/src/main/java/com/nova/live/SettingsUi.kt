@@ -1877,6 +1877,84 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
         billCard.addView(billBtns)
         box.addView(billCard)
 
+        val healthAgentCard = card(12)
+        healthAgentCard.addView(textTitle("Health Agent"))
+        healthAgentCard.addView(textDesc("Roz set time par health update: dawai (taken/pending/skipped), paani vs goal, habits, Health Connect steps/sleep/workouts aur 7-din ka trend + suggestions. Free, on-device."))
+        val healthAgentTimeField = plainField("Time 24-hour, e.g. 20:00", HealthAgent.configuredTime(activity))
+        healthAgentCard.addView(healthAgentTimeField)
+        healthAgentCard.addView(toggle("Sirf weekdays (Mon-Fri)", "Weekend par health update band rahega", Prefs.KEY_HEALTH_AGENT_WEEKDAYS, false))
+        healthAgentCard.addView(saveButton("Save & ON") {
+            val res = HealthAgent.enable(
+                activity,
+                healthAgentTimeField.text.toString(),
+                Prefs.get(activity).getBoolean(Prefs.KEY_HEALTH_AGENT_WEEKDAYS, false)
+            )
+            host.settingsToast(res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" })
+        })
+        val healthAgentBtns = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        healthAgentBtns.addView(NovaUi.softButton(activity, "Test now", NovaUi.accent, {
+            if (HealthAgentService.start(activity)) {
+                host.settingsToast("Health Update ban raha hai — notification check karo")
+            } else {
+                host.settingsToast("Health Agent start nahi hua")
+            }
+        }, 44), LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(5) })
+        healthAgentBtns.addView(NovaUi.softButton(activity, "OFF", NovaUi.violet, {
+            val res = HealthAgent.disable(activity)
+            host.settingsToast(res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" })
+        }, 44), LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(5) })
+        healthAgentCard.addView(healthAgentBtns)
+        box.addView(healthAgentCard)
+
+        val relAgentCard = card(12)
+        relAgentCard.addView(textTitle("Relationship Follow-up Agent"))
+        relAgentCard.addView(textDesc("Roz set time par follow-up reminder: overdue aur aane wale follow-ups/promises, birthdays, gift ideas aur jo logon se kuch din se baat nahi hui. Relationship CRM se — free, on-device."))
+        val relTimeField = plainField("Time 24-hour, e.g. 10:00", RelationshipAgent.configuredTime(activity))
+        relAgentCard.addView(relTimeField)
+        val relDaysField = plainField("Due window days (1-60)", RelationshipAgent.configuredDays(activity).toString(), number = true)
+        relAgentCard.addView(relDaysField)
+        val relStaleField = plainField("No-contact days (1-365)", RelationshipAgent.configuredStaleDays(activity).toString(), number = true)
+        relAgentCard.addView(relStaleField)
+        relAgentCard.addView(toggle("Sirf weekdays (Mon-Fri)", "Weekend par follow-up reminder band rahega", Prefs.KEY_RELATIONSHIP_AGENT_WEEKDAYS, false))
+        relAgentCard.addView(saveButton("Save & ON") {
+            val days = relDaysField.text.toString().trim().toIntOrNull() ?: RelationshipAgent.configuredDays(activity)
+            val stale = relStaleField.text.toString().trim().toIntOrNull() ?: RelationshipAgent.configuredStaleDays(activity)
+            val res = RelationshipAgent.enable(
+                activity,
+                relTimeField.text.toString(),
+                Prefs.get(activity).getBoolean(Prefs.KEY_RELATIONSHIP_AGENT_WEEKDAYS, false),
+                days,
+                stale
+            )
+            host.settingsToast(res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" })
+        })
+        val relAgentBtns = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        relAgentBtns.addView(NovaUi.softButton(activity, "Test now", NovaUi.accent, {
+            if (RelationshipAgentService.start(activity)) {
+                host.settingsToast("Relationship Follow-up ban raha hai — notification check karo")
+            } else {
+                host.settingsToast("Relationship Agent start nahi hua")
+            }
+        }, 44), LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(5) })
+        relAgentBtns.addView(NovaUi.softButton(activity, "OFF", NovaUi.violet, {
+            val res = RelationshipAgent.disable(activity)
+            host.settingsToast(res.optString(if (res.optBoolean("ok")) "result" else "error").ifBlank { "Ho gaya" })
+        }, 44), LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(5) })
+        relAgentCard.addView(relAgentBtns)
+        box.addView(relAgentCard)
+
         val triageCard = card(12)
         triageCard.addView(textTitle("Notification Triage Agent"))
         triageCard.addView(textDesc("Notifications ko urgent, important, promo/spam me classify karta hai. Scheduled summary notification, promo auto-clean aur urgent alerts — sab on-device aur free. Notification access zaroori hai."))
