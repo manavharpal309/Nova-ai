@@ -602,15 +602,21 @@ object NovaTools {
         .put(
             function(
                 "trigger_agent",
-                "Create and manage event-triggered autonomous agent jobs that run automatically when a condition happens. type=battery_low fires when battery drops to threshold percent and is not charging (goal can use {battery}). type=notification fires when a notification arrives, optionally filtered by app name/package and keyword in title/text (goal can use {title}, {text}, {app}, {package}). Use action=list/remove/enable/disable to manage triggers.",
+                "Create and manage event-triggered autonomous agent jobs that run automatically when a condition happens. type=battery_low fires when battery drops to threshold percent and is not charging (goal can use {battery}). type=notification fires when a notification arrives, optionally filtered by app name/package and keyword in title/text (goal can use {title}, {text}, {app}, {package}). type=location is a home/place geofence trigger: give lat+lng (or coords='28.6139,77.2090'), radius in meters and event enter/exit/both; goal can use {place}, {distance}, {lat}, {lng}, {radius}, {event}. Location triggers need Location permission 'Allow all the time' to work in background. Use action=list/remove/enable/disable to manage triggers.",
                 JSONObject()
                     .put("action", prop("STRING", "add, list, remove, enable or disable", listOf("add", "list", "remove", "enable", "disable")))
                     .put("id", prop("STRING", "Trigger id for remove/enable/disable"))
-                    .put("type", prop("STRING", "battery_low or notification", listOf("battery_low", "notification")))
-                    .put("goal", prop("STRING", "Task for the agent when the trigger fires; supports placeholders {title}, {text}, {app}, {package}, {battery}"))
+                    .put("type", prop("STRING", "battery_low, notification or location", listOf("battery_low", "notification", "location")))
+                    .put("goal", prop("STRING", "Task for the agent when the trigger fires; supports placeholders {title}, {text}, {app}, {package}, {battery} for notification/battery and {place}, {distance}, {lat}, {lng}, {radius}, {event} for location"))
                     .put("threshold", prop("NUMBER", "Battery percentage for battery_low, 5 to 50, default 20"))
                     .put("app", prop("STRING", "For notification: app name or package to match, e.g. WhatsApp (optional)"))
                     .put("keyword", prop("STRING", "For notification: keyword(s) to match in title or text, comma separated (optional)"))
+                    .put("lat", prop("NUMBER", "For location: latitude of the place, e.g. 28.6139"))
+                    .put("lng", prop("NUMBER", "For location: longitude of the place, e.g. 77.2090"))
+                    .put("coords", prop("STRING", "For location: alternative to lat/lng, 'lat,lng' like '28.6139,77.2090'"))
+                    .put("radius", prop("INTEGER", "For location: radius in meters, 25 to 10000, default 150"))
+                    .put("event", prop("STRING", "For location: enter, exit or both", listOf("enter", "exit", "both")))
+                    .put("place", prop("STRING", "For location: friendly place label like Home or Office (optional)"))
                     .put("cooldown_min", prop("INTEGER", "Minimum minutes between fires, default 30")),
                 listOf("action")
             )
@@ -1325,9 +1331,9 @@ object NovaTools {
         .put(
             function(
                 "github",
-                "GitHub assistant using a saved personal access token (stored in encrypted SecureStore). Actions: repo (repo info, stars, branches), issues (repo issues), prs (pull requests), commits (recent commits, optional branch), actions (workflow runs), build_fail (latest or run_id failed workflow, failed jobs and errors extracted from logs), release_notes (grouped commit notes via from/to refs or recent commits), digest (repo summary), set_token (save PAT; read-only classic or fine-grained token is enough), clear_token, status. Use repo='owner/name' or owner+name. If no token is set, only public repos work with rate limits; for private repos ask the user for a PAT and save it with set_token. Use for 'mere GitHub repo ka status batao', 'build kyu fail hua', 'issues dikhao', 'release notes banao'.",
+                "GitHub assistant using a saved personal access token (stored in encrypted SecureStore). Actions: repo (repo info, stars, branches), issues (repo issues), prs (pull requests), commits (recent commits, optional branch), actions (workflow runs), build_fail (latest or run_id failed workflow, failed jobs and errors extracted from logs), release_notes (grouped commit notes via from/to refs or recent commits), digest (repo summary), repo_summary (deep project overview: stats, file tree/top folders/file types, languages share, README excerpt), code_search (search code across GitHub or a repo; requires token; filters language/filename/path/user), set_token (save PAT; read-only classic or fine-grained token is enough), clear_token, status. Use repo='owner/name' or owner+name. If no token is set, only public repos work with rate limits; for private repos or code_search ask the user for a PAT and save it with set_token. Use for 'mere GitHub repo ka status batao', 'build kyu fail hua', 'issues dikhao', 'release notes banao', 'is repo ka summary do', 'code me ye function kahan hai dhundo'.",
                 JSONObject()
-                    .put("action", prop("STRING", "Action to run", listOf("repo", "issues", "prs", "commits", "actions", "build_fail", "release_notes", "digest", "set_token", "clear_token", "status")))
+                    .put("action", prop("STRING", "Action to run", listOf("repo", "issues", "prs", "commits", "actions", "build_fail", "release_notes", "digest", "repo_summary", "code_search", "set_token", "clear_token", "status")))
                     .put("repo", prop("STRING", "Repository as owner/name, for example manavharpal309/Nova-ai"))
                     .put("owner", prop("STRING", "Repository owner (alternative to repo)"))
                     .put("name", prop("STRING", "Repository name (alternative to repo)"))
@@ -1335,10 +1341,16 @@ object NovaTools {
                     .put("state", prop("STRING", "Filter: open, closed or all", listOf("open", "closed", "all")))
                     .put("limit", prop("INTEGER", "Max items to return, default 10"))
                     .put("include_prs", prop("BOOLEAN", "Include pull requests in issues listing, default false"))
-                    .put("branch", prop("STRING", "Branch/ref filter for commits or actions"))
+                    .put("branch", prop("STRING", "Branch/ref filter for commits, actions, or repo_summary branch"))
                     .put("run_id", prop("INTEGER", "Workflow run id for build_fail; 0 or omitted picks latest failed run"))
                     .put("from", prop("STRING", "Base ref/tag for release_notes compare"))
                     .put("to", prop("STRING", "Head ref/tag for release_notes compare"))
+                    .put("query", prop("STRING", "For code_search: code text/keyword to search (aliases: q, keyword)"))
+                    .put("language", prop("STRING", "For code_search: language filter like kotlin, python, java"))
+                    .put("filename", prop("STRING", "For code_search: filename filter like Main.kt"))
+                    .put("path", prop("STRING", "For code_search: path/directory filter like app/src"))
+                    .put("user", prop("STRING", "For code_search: limit to a GitHub user/org when repo is not given"))
+                    .put("readme_chars", prop("INTEGER", "For repo_summary: README excerpt characters, 0-3000, default 1000; 0 skips README"))
                     .put("token", prop("STRING", "GitHub personal access token for set_token"))
             )
         )
@@ -1424,6 +1436,84 @@ object NovaTools {
                     .put("days_before", prop("INTEGER", "For remind: days before start date, 0-30, default 1"))
                     .put("hour", prop("INTEGER", "For remind: hour of day 0-23, default 9"))
                     .put("limit", prop("INTEGER", "Max trips to list, default 20"))
+            )
+        )
+        .put(
+            function(
+                "relationship",
+                "Personal relationship CRM (on-device): add, update, delete, list, show people; log interactions (call, meeting, chat, gift, outing, note) and track last contact; set follow-up dates with Nova Reminders alarm; track promises (open/done, due dates) and gift ideas (idea/bought/given); search, due (follow-ups and promises due), birthdays (upcoming), remind, clear (needs confirm=true), status. Use for 'Rahul ki birthday yaad dilana', 'usne promise kiya tha woh yaad rakho', 'mummy ke liye gift idea save karo', 'kisse milna hai follow-up batao'.",
+                JSONObject()
+                    .put("action", prop("STRING", "Action to run", listOf("add", "update", "delete", "list", "show", "log", "follow_up", "promise_add", "promise_done", "promise_remove", "promises", "gift_add", "gift_status", "gift_remove", "gifts", "due", "birthdays", "remind", "clear", "status")))
+                    .put("person", prop("STRING", "Person name, id (p...) or unique partial name; can be omitted when only one person exists"))
+                    .put("name", prop("STRING", "Person name for add; alternative person lookup for other actions"))
+                    .put("relation", prop("STRING", "Relationship like Dost, Bhai, Mummy, Colleague"))
+                    .put("phone", prop("STRING", "Phone number (optional)"))
+                    .put("birthday", prop("STRING", "Birthday as DD-MM, '15 Aug' or 1995-08-15 (optional)"))
+                    .put("notes", prop("STRING", "Person notes or extra details"))
+                    .put("tags", prop("STRING", "Comma separated tags like family, college, work"))
+                    .put("date", prop("STRING", "Date for follow_up or log: today, tomorrow, +7, 2026-12-30 or 30 Dec 2026"))
+                    .put("follow_up", prop("STRING", "Follow-up date (alias of date for follow_up action)"))
+                    .put("kind", prop("STRING", "Interaction kind for log: note, call, meeting, chat, gift, outing"))
+                    .put("note", prop("STRING", "Interaction note/details for log"))
+                    .put("text", prop("STRING", "Promise text for promise_add"))
+                    .put("due", prop("STRING", "Due date for promise_add (optional, natural date)"))
+                    .put("promise_id", prop("STRING", "Promise id (q...) for promise_done or promise_remove"))
+                    .put("filter", prop("STRING", "For promises: open, done or all", listOf("open", "done", "all")))
+                    .put("idea", prop("STRING", "Gift idea for gift_add"))
+                    .put("occasion", prop("STRING", "Gift occasion like Birthday, Anniversary (optional)"))
+                    .put("gift_id", prop("STRING", "Gift id (g...) for gift_status or gift_remove"))
+                    .put("status", prop("STRING", "Gift status for gift_status: idea, bought or given", listOf("idea", "bought", "given")))
+                    .put("query", prop("STRING", "Search query for list"))
+                    .put("days", prop("INTEGER", "Lookahead days for due (default 7) or birthdays (default 30)"))
+                    .put("limit", prop("INTEGER", "Max items to list, default 20"))
+                    .put("confirm", prop("BOOLEAN", "Must be true for clear")),
+                listOf("action")
+            )
+        )
+        .put(
+            function(
+                "media_cast",
+                "Control DLNA/UPnP TVs, speakers and media renderers on the local Wi-Fi (no cloud). Actions: discover (SSDP scan on local network), list (saved devices), play (cast an http/https media URL: url, optional device name/index/id), pause, stop, status (transport state, volume, mute), volume (level 0-100), mute (on/off), seek (to HH:MM:SS), clear (needs confirm=true). Devices must support AVTransport/RenderingControl. Use for 'TV par ye video chalao', 'volume 30 karo', 'TV pause karo', 'kaun se DLNA devices hain'.",
+                JSONObject()
+                    .put("action", prop("STRING", "Action to run", listOf("discover", "list", "play", "pause", "stop", "status", "volume", "mute", "seek", "clear")))
+                    .put("device", prop("STRING", "Device name, list index or id (optional if only one device is saved)"))
+                    .put("url", prop("STRING", "For play: http/https media URL to cast"))
+                    .put("level", prop("INTEGER", "For volume: level 0-100"))
+                    .put("mute", prop("STRING", "For mute: on or off", listOf("on", "off")))
+                    .put("to", prop("STRING", "For seek: target position HH:MM:SS"))
+                    .put("timeout", prop("INTEGER", "Discovery timeout in ms, 1200-8000, default 2500"))
+                    .put("confirm", prop("BOOLEAN", "Must be true for clear"))
+            )
+        )
+        .put(
+            function(
+                "plugin_store",
+                "Curated plugin store for Nova: browse and install extra HTTP tools and remote MCP servers that instantly become Nova tools. Bundled catalog has no-key HTTP APIs (weather, crypto price, FX rates, Wikipedia, dictionary, IP geo, holidays, books, GitHub user) plus MCP servers (DeepWiki, Context7, Microsoft Learn). Actions: list (optional category/query), search, categories, info (id), install (id), installed, uninstall (name or id), export, import (data=JSON or url=https://...json), status. Use for 'naya tool install karo', 'plugin store dikhao', 'weather tool add karo', 'MCP server add karo', 'mere plugins export karo'.",
+                JSONObject()
+                    .put("action", prop("STRING", "Action to run", listOf("list", "search", "categories", "info", "install", "installed", "uninstall", "export", "import", "status")))
+                    .put("id", prop("STRING", "Plugin id for info or install, e.g. weather or mcp_deepwiki"))
+                    .put("category", prop("STRING", "Filter: http, mcp, weather, finance, reference, dev, knowledge"))
+                    .put("query", prop("STRING", "Search text for list/search"))
+                    .put("name", prop("STRING", "Installed tool or server name for uninstall"))
+                    .put("data", prop("STRING", "JSON to import: {\"tools\":[...],\"servers\":[...]}"))
+                    .put("url", prop("STRING", "URL of a JSON file to import"))
+                    .put("limit", prop("INTEGER", "Max catalog items to show, default 30"))
+            )
+        )
+        .put(
+            function(
+                "medication",
+                "Medicine reminders and adherence tracker (on-device). Uses Nova Routines to fire a daily notification at each scheduled dose time. Actions: add (name, dose, times like '08:00,20:00' or '8am, 8pm', optional notes), list, today (today's doses with taken/skip/pending), taken (mark dose taken; optional time, otherwise closest pending), skip, remove, log (history), adherence (stats), status, clear (needs confirm=true). Use for 'dawai ka reminder laga do 8 baje subah aur 8 baje raat', 'aaj ki medicine liya kya', 'metformin le liya mark karo', 'medicine adherence batao'.",
+                JSONObject()
+                    .put("action", prop("STRING", "Action to run", listOf("add", "list", "today", "taken", "skip", "remove", "log", "adherence", "status", "clear")))
+                    .put("name", prop("STRING", "Medicine name or med id for taken/skip/remove"))
+                    .put("dose", prop("STRING", "Dose amount like '1 tablet' or '500mg', default '1 dose'"))
+                    .put("times", prop("STRING", "Comma separated dose times like 08:00,20:00 or 8am, 8pm"))
+                    .put("time", prop("STRING", "Specific scheduled time for taken/skip (optional, picks closest pending)"))
+                    .put("notes", prop("STRING", "Notes like before food / after food"))
+                    .put("days", prop("INTEGER", "For adherence/log: lookback days, default 7"))
+                    .put("limit", prop("INTEGER", "Max items to list, default 20"))
+                    .put("confirm", prop("BOOLEAN", "Must be true for clear"))
             )
         )
 
@@ -1527,7 +1617,8 @@ object ToolRunner {
         "screenshot_ai", "share_inbox", "permission_audit", "phishing_scan", "secure_vault",
         "deep_research", "price_tracker", "page_monitor", "rss_digest",
         "summarize_link", "doc_chat",
-        "security_recon", "github", "visual_memory", "study", "portfolio", "travel"
+        "security_recon", "github", "visual_memory", "study", "portfolio", "travel",
+        "relationship", "media_cast", "plugin_store", "medication"
     )
     private val worker: ExecutorService = Executors.newCachedThreadPool()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -1846,6 +1937,22 @@ object ToolRunner {
                 val result = TravelTool.run(appContext, args)
                 mainHandler.post { callback(result) }
             }
+            "relationship" -> worker.execute {
+                val result = RelationshipTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "media_cast" -> worker.execute {
+                val result = CastTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "plugin_store" -> worker.execute {
+                val result = PluginStoreTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "medication" -> worker.execute {
+                val result = MedicationTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
             else -> mainHandler.post { callback(execute(appContext, name, args)) }
         }
     }
@@ -1954,7 +2061,8 @@ object ToolRunner {
             "share_inbox" -> fail("share_inbox must be called asynchronously")
             "deep_research", "price_tracker", "page_monitor", "rss_digest",
             "summarize_link", "doc_chat" -> fail("$name must be called asynchronously")
-            "security_recon", "github", "visual_memory", "study", "portfolio", "travel" ->
+            "security_recon", "github", "visual_memory", "study", "portfolio", "travel",
+            "relationship", "media_cast", "plugin_store", "medication" ->
                 fail("$name must be called asynchronously")
             "read_sms" -> SmsTool.read(context, args)
             "contacts" -> ContactsTool.search(context, args)

@@ -28,7 +28,7 @@ object SecurityReconTool {
     private const val PREFS = "nova_security_recon"
     private const val LOG_KEY = "log_v1"
     private const val LOG_MAX = 50
-    private const val UA = "Nova/2.52 (Android)"
+    private const val UA = "Nova/2.53 (Android)"
     private val TIME_FMT = DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.ENGLISH)
         .withZone(ZoneId.systemDefault())
 

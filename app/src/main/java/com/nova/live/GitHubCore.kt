@@ -1,5 +1,7 @@
 package com.nova.live
 
+import java.util.Locale
+
 object GitHubCore {
 
     data class RepoRef(val owner: String, val name: String) {
@@ -91,5 +93,104 @@ object GitHubCore {
             sections.add("Other:\n" + other.take(maxPerSection).joinToString("\n") { "- $it" })
         }
         return sections.joinToString("\n\n")
+    }
+
+    data class LangShare(val name: String, val bytes: Long, val percent: Double)
+
+    data class TreeStats(
+        val totalFiles: Int,
+        val topDirs: List<Pair<String, Int>>,
+        val rootFiles: List<String>,
+        val extensions: List<Pair<String, Int>>
+    )
+
+    fun buildCodeSearchQuery(
+        term: String,
+        repo: RepoRef? = null,
+        user: String = "",
+        language: String = "",
+        filename: String = "",
+        path: String = ""
+    ): String {
+        val parts = mutableListOf(term.trim())
+        if (repo != null) parts.add("repo:${repo.slug}")
+        else if (user.isNotBlank()) parts.add("user:${user.trim()}")
+        if (language.isNotBlank()) parts.add("language:${language.trim()}")
+        if (filename.isNotBlank()) parts.add("filename:${filename.trim()}")
+        if (path.isNotBlank()) parts.add("path:${path.trim()}")
+        return parts.filter { it.isNotEmpty() }.joinToString(" ")
+    }
+
+    fun languageShares(languages: Map<String, Long>, max: Int = 5): List<LangShare> {
+        val total = languages.values.filter { it > 0 }.sum()
+        if (total <= 0) return emptyList()
+        return languages.entries
+            .filter { it.value > 0 }
+            .sortedWith(compareByDescending<Map.Entry<String, Long>> { it.value }.thenBy { it.key })
+            .take(max.coerceAtLeast(1))
+            .map { LangShare(it.key, it.value, it.value * 100.0 / total) }
+    }
+
+    fun summarizeTree(paths: List<String>, maxTop: Int = 12, maxExt: Int = 8): TreeStats {
+        val dirs = HashMap<String, Int>()
+        val exts = HashMap<String, Int>()
+        val roots = mutableListOf<String>()
+        var total = 0
+        for (raw in paths) {
+            val p = raw.trim().trimStart('/')
+            if (p.isEmpty()) continue
+            total++
+            val slash = p.indexOf('/')
+            if (slash > 0) {
+                val top = p.substring(0, slash)
+                dirs[top] = (dirs[top] ?: 0) + 1
+            } else if (slash < 0) {
+                roots.add(p)
+            }
+            val name = p.substringAfterLast('/')
+            val dot = name.lastIndexOf('.')
+            if (dot > 0 && dot < name.length - 1) {
+                val ext = "." + name.substring(dot + 1).lowercase(Locale.ROOT).take(12)
+                exts[ext] = (exts[ext] ?: 0) + 1
+            }
+        }
+        val topDirs = dirs.entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key.lowercase(Locale.ROOT) })
+            .take(maxTop.coerceAtLeast(1))
+            .map { it.key to it.value }
+        val topExt = exts.entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .take(maxExt.coerceAtLeast(1))
+            .map { it.key to it.value }
+        return TreeStats(total, topDirs, roots.sortedBy { it.lowercase(Locale.ROOT) }.take(15), topExt)
+    }
+
+    fun pickReadme(paths: List<String>): String? {
+        val candidates = paths.filter { p ->
+            val name = p.substringAfterLast('/').lowercase(Locale.ROOT)
+            name == "readme" || name.startsWith("readme.") || name.startsWith("readme_") || name.startsWith("readme-")
+        }
+        if (candidates.isEmpty()) return null
+        return candidates.sortedWith(compareBy({ if (it.contains('/')) 1 else 0 }, { it.length })).first()
+    }
+
+    fun readmeExcerpt(raw: String?, max: Int = 1200): String {
+        var text = (raw ?: "").replace("\r\n", "\n").replace('\r', '\n')
+        text = Regex("<!--[\\s\\S]*?-->").replace(text, "")
+        val cleaned = mutableListOf<String>()
+        var blank = 0
+        for (line in text.split('\n')) {
+            val ln = line.trimEnd()
+            if (ln.isBlank()) {
+                blank++
+                if (blank <= 1 && cleaned.isNotEmpty()) cleaned.add("")
+            } else {
+                blank = 0
+                cleaned.add(ln)
+            }
+        }
+        val joined = cleaned.joinToString("\n").trim()
+        val limit = max.coerceIn(80, 20000)
+        return if (joined.length <= limit) joined else joined.take(limit).trimEnd() + "\n... (aur padhne ke liye repo URL par README dekho)"
     }
 }

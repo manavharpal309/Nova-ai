@@ -15,7 +15,7 @@ object GitHubTool {
 
     private const val API = "https://api.github.com"
     private const val TOKEN_NAME = "github_token"
-    private const val UA = "Nova/2.52 (Android)"
+    private const val UA = "Nova/2.53 (Android)"
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -120,10 +120,12 @@ object GitHubTool {
                 "build_fail", "build-fail", "failure", "failed_build", "build" -> buildFail(ctx, args)
                 "release_notes", "release-notes", "changelog", "notes" -> releaseNotes(ctx, args)
                 "digest", "summary" -> digest(ctx, args)
+                "repo_summary", "repo-summary", "reposummary", "summarize_repo", "project_summary" -> repoSummary(ctx, args)
+                "code_search", "code-search", "codesearch", "search_code", "search" -> codeSearch(ctx, args)
                 "set_token", "set-token", "token", "login", "configure" -> setToken(ctx, args)
                 "clear_token", "clear-token", "logout", "remove_token" -> clearToken(ctx)
                 "status", "rate", "rate_limit" -> status(ctx)
-                else -> fail("Unknown github action: $action. Use repo, issues, prs, commits, actions, build_fail, release_notes, digest, set_token, clear_token or status.")
+                else -> fail("Unknown github action: $action. Use repo, issues, prs, commits, actions, build_fail, release_notes, digest, repo_summary, code_search, set_token, clear_token or status.")
             }
         } catch (t: Throwable) {
             fail("GitHub failed: ${t.message ?: t.javaClass.simpleName}")
@@ -675,6 +677,207 @@ object GitHubTool {
             else "Pehle se koi GitHub token saved nahi tha."
         ) {
             put("configured", false)
+        }
+    }
+
+    private fun apiPath(path: String): String =
+        path.split('/').filter { it.isNotEmpty() }.joinToString("/") { Uri.encode(it) }
+
+    private fun getRawText(ctx: Context, url: String, accept: String): String {
+        return try {
+            val req = baseRequest(url, token(ctx), accept).build()
+            client.newCall(req).execute().use { r ->
+                if (r.isSuccessful) r.body?.string().orEmpty() else ""
+            }
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    private fun codeSearch(ctx: Context, args: JSONObject): JSONObject {
+        val term = args.optString("query").trim().ifEmpty { args.optString("q").trim() }
+            .ifEmpty { args.optString("keyword").trim() }.ifEmpty { args.optString("text").trim() }
+        val filename = args.optString("filename").trim().ifEmpty { args.optString("file").trim() }
+        if (term.isEmpty() && filename.isEmpty()) {
+            return fail("Kya search karna hai batao: query=... (optional: repo=owner/name, language=kotlin, filename=Main.kt, path=app/src, user=owner).")
+        }
+        val repoRaw = args.optString("repo").trim()
+        val repo = if (repoRaw.isEmpty()) null else (GitHubCore.parseRepo(repoRaw) ?: return fail(repoHelp()))
+        val tok = token(ctx)
+        if (tok.isEmpty()) {
+            return fail("Code search ke liye GitHub token chahiye (GitHub code search API authenticated hai). Pehle set karo: github action=set_token token=ghp_... (read-only ya fine-grained token kaafi hai).")
+        }
+        val q = GitHubCore.buildCodeSearchQuery(
+            term = term,
+            repo = repo,
+            user = args.optString("user").trim().ifEmpty { args.optString("owner").trim() }.let { if (repo == null) it else "" },
+            language = args.optString("language").trim().ifEmpty { args.optString("lang").trim() },
+            filename = filename,
+            path = args.optString("path").trim().ifEmpty { args.optString("dir").trim() }
+        )
+        if (q.isBlank()) return fail("Search query khali hai.")
+        val limit = args.optInt("limit", 10).coerceIn(1, 30)
+        val url = "$API/search/code?q=${Uri.encode(q)}&per_page=$limit"
+        val r = get(ctx, url)
+        if (r.code != 200) {
+            val extra = apiError(r, "Code search")
+            val hint = if (r.code == 401 || (r.code == 403 && !r.body.contains("rate limit", ignoreCase = true))) {
+                "\nTip: classic token me 'repo' scope ya fine-grained token me 'Code search' read permission chahiye."
+            } else ""
+            return fail(extra + hint)
+        }
+        val j = JSONObject(r.body)
+        val total = j.optInt("total_count", 0)
+        val items = j.optJSONArray("items") ?: JSONArray()
+        val arr = JSONArray()
+        val lines = mutableListOf<String>()
+        val incomplete = j.optBoolean("incomplete_results", false)
+        if (total == 0 || items.length() == 0) {
+            return ok("Code search: '$q' — koi match nahi mila.\nQuery simple rakho (jaise filename=Main.kt, language=kotlin, repo=owner/name) ya spelling check karo.") {
+                put("total", 0)
+                put("results", JSONArray())
+                put("query", q)
+            }
+        }
+        lines.add("Code search: '$q' — $total match(es) (showing ${minOf(items.length(), limit)})" + (if (incomplete) " [incomplete results]" else "") + ":")
+        val maxItems = minOf(items.length(), limit)
+        for (i in 0 until maxItems) {
+            val o = items.optJSONObject(i) ?: continue
+            val repoName = o.optJSONObject("repository")?.optString("full_name").orEmpty()
+            val path = o.optString("path")
+            val name = o.optString("name").ifEmpty { path.substringAfterLast('/') }
+            val html = o.optString("html_url")
+            lines.add("${arr.length() + 1}. $repoName — $path")
+            if (html.isNotEmpty()) lines.add("   $html")
+            arr.put(JSONObject().put("repo", repoName).put("path", path).put("name", name).put("url", html))
+        }
+        return ok(lines.joinToString("\n")) {
+            put("total", total)
+            put("shown", arr.length())
+            put("results", arr)
+            put("query", q)
+            put("incomplete_results", incomplete)
+        }
+    }
+
+    private fun repoSummary(ctx: Context, args: JSONObject): JSONObject {
+        val repo = repoArg(args) ?: return fail(repoHelp())
+        val metaResp = get(ctx, "$API/repos/${repo.owner}/${repo.name}")
+        if (metaResp.code != 200) return fail(apiError(metaResp, "Repo summary"))
+        val meta = JSONObject(metaResp.body)
+        val defaultBranch = meta.optString("default_branch").ifEmpty { "main" }
+        val branch = args.optString("branch").trim().ifEmpty { defaultBranch }
+        val readmeChars = args.optInt("readme_chars", 1000).coerceIn(0, 3000)
+
+        val treeResp = get(ctx, "$API/repos/${repo.owner}/${repo.name}/git/trees/${Uri.encode(branch)}?recursive=1")
+        var truncated = false
+        val paths = mutableListOf<String>()
+        if (treeResp.code == 200) {
+            val t = JSONObject(treeResp.body)
+            truncated = t.optBoolean("truncated", false)
+            val arr = t.optJSONArray("tree") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (o.optString("type") == "blob") paths.add(o.optString("path"))
+            }
+        }
+        val stats = GitHubCore.summarizeTree(paths)
+        val tree = JSONObject()
+            .put("branch", branch)
+            .put("files", stats.totalFiles)
+            .put("truncated", truncated)
+
+        val langResp = get(ctx, "$API/repos/${repo.owner}/${repo.name}/languages")
+        val langMap = LinkedHashMap<String, Long>()
+        if (langResp.code == 200) {
+            try {
+                val o = JSONObject(langResp.body)
+                for (k in o.keys()) {
+                    val v = o.optLong(k, 0L)
+                    if (v > 0) langMap[k] = v
+                }
+            } catch (_: Throwable) {
+            }
+        }
+        val shares = GitHubCore.languageShares(langMap, 5)
+
+        val readmePath = if (readmeChars > 0) GitHubCore.pickReadme(paths) else null
+        val readmeRaw = if (readmePath != null) {
+            getRawText(
+                ctx,
+                "$API/repos/${repo.owner}/${repo.name}/contents/${apiPath(readmePath)}?ref=${Uri.encode(branch)}",
+                "application/vnd.github.raw"
+            )
+        } else ""
+        val excerpt = if (readmeChars > 0) GitHubCore.readmeExcerpt(readmeRaw, readmeChars) else ""
+
+        val lines = mutableListOf<String>()
+        val fullName = meta.optString("full_name").ifEmpty { repo.slug }
+        lines.add("$fullName — ${if (meta.optBoolean("private")) "private" else "public"} repo summary")
+        val desc = meta.optString("description").trim()
+        if (desc.isNotEmpty()) lines.add("Description: $desc")
+        val topics = mutableListOf<String>()
+        meta.optJSONArray("topics")?.let { ta ->
+            for (i in 0 until ta.length()) ta.optString(i).takeIf { it.isNotBlank() }?.let { topics.add(it) }
+        }
+        if (topics.isNotEmpty()) lines.add("Topics: ${topics.joinToString(", ")}")
+        val sizeKb = meta.optLong("size")
+        val sizeText = if (sizeKb >= 1024) String.format(Locale.US, "%.1f MB", sizeKb / 1024.0) else "$sizeKb KB"
+        lines.add(
+            "Stars: ${meta.optInt("stargazers_count")} · Forks: ${meta.optInt("forks_count")} · " +
+                "Watchers: ${meta.optInt("subscribers_count")} · Open issues: ${meta.optInt("open_issues_count")} · Size: $sizeText"
+        )
+        val license = meta.optJSONObject("license")?.let {
+            it.optString("spdx_id").ifEmpty { it.optString("name") }
+        }.orEmpty()
+        val metaBits = mutableListOf<String>()
+        meta.optString("language").trim().takeIf { it.isNotEmpty() }?.let { metaBits.add("Main language: $it") }
+        license.takeIf { it.isNotEmpty() && it != "NOASSERTION" }?.let { metaBits.add("License: $it") }
+        metaBits.add("Default branch: $defaultBranch")
+        if (branch != defaultBranch) metaBits.add("Summary branch: $branch")
+        lines.add(metaBits.joinToString(" · "))
+        lines.add("Pushed: ${shortDate(meta.optString("pushed_at")).ifEmpty { "-" }} · Updated: ${shortDate(meta.optString("updated_at")).ifEmpty { "-" }}")
+        lines.add("URL: ${meta.optString("html_url")}")
+        if (treeResp.code == 200) {
+            lines.add("Files: ${stats.totalFiles}" + (if (truncated) " (GitHub tree truncated — ye approx count hai)" else ""))
+            if (stats.topDirs.isNotEmpty()) {
+                lines.add("Top folders: " + stats.topDirs.joinToString(" · ") { "${it.first}/ (${it.second})" })
+            }
+            if (stats.extensions.isNotEmpty()) {
+                lines.add("File types: " + stats.extensions.joinToString(" · ") { "${it.first} (${it.second})" })
+            }
+            if (stats.rootFiles.isNotEmpty()) lines.add("Root files: " + stats.rootFiles.joinToString(", "))
+        } else {
+            lines.add("Tree: ${apiError(treeResp, "Tree")}")
+        }
+        if (shares.isNotEmpty()) {
+            lines.add(
+                "Languages: " + shares.joinToString(" · ") {
+                    "${it.name} ${String.format(Locale.US, "%.1f", it.percent)}%"
+                }
+            )
+        }
+        if (readmePath != null) {
+            lines.add("README ($readmePath):")
+            lines.add(excerpt.ifEmpty { "(README khali hai ya fetch nahi hua)" })
+        } else if (readmeChars == 0) {
+            lines.add("README: skipped (readme_chars=0)")
+        } else if (treeResp.code == 200) {
+            lines.add("README: nahi mila")
+        }
+        return ok(lines.joinToString("\n")) {
+            put("repo", fullName)
+            put("description", desc)
+            put("stars", meta.optInt("stargazers_count"))
+            put("forks", meta.optInt("forks_count"))
+            put("open_issues", meta.optInt("open_issues_count"))
+            put("url", meta.optString("html_url"))
+            put("tree", tree)
+            val langs = JSONArray()
+            shares.forEach { langs.put(JSONObject().put("name", it.name).put("percent", it.percent).put("bytes", it.bytes)) }
+            put("languages", langs)
+            if (readmePath != null) put("readme", readmePath) else put("readme", "")
+            put("top_folders", JSONArray().also { a -> stats.topDirs.forEach { a.put(JSONObject().put("name", it.first).put("files", it.second)) } })
         }
     }
 
