@@ -17,6 +17,7 @@ import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.time.Duration
 import java.time.Instant
@@ -57,6 +58,21 @@ object HealthTool {
         PermissionController.createRequestPermissionResultContract().createIntent(ctx, permissions())
 
     fun isAvailable(ctx: Context): Boolean = sdkStatus(ctx) == HealthConnectClient.SDK_AVAILABLE
+
+    fun hasPermissions(ctx: Context): Boolean = try {
+        if (!isAvailable(ctx)) {
+            false
+        } else {
+            runBlocking {
+                withTimeoutOrNull(1200L) {
+                    val client = HealthConnectClient.getOrCreate(ctx, PROVIDER)
+                    client.permissionController.getGrantedPermissions().containsAll(permissions())
+                } ?: false
+            }
+        }
+    } catch (_: Throwable) {
+        false
+    }
 
     fun unavailableError(status: Int): JSONObject {
         val msg = if (status == HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED) {

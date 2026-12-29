@@ -2,6 +2,7 @@ package com.nova.live
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlarmManager
 import android.app.AlertDialog
 import android.app.NotificationManager
 import android.app.role.RoleManager
@@ -75,6 +76,7 @@ class MainActivity : Activity() {
         private const val REQ_CALL_ROLE = 22
         private const val REQ_HEALTH = 23
         private const val REQ_FILES = 24
+        private const val REQ_ONBOARD_ALL = 25
         const val EXTRA_SETUP_WAKE = "nova_setup_wake"
         const val ACTION_TALK_TO_NOVA = "com.nova.live.action.TALK_TO_NOVA"
     }
@@ -984,9 +986,8 @@ class MainActivity : Activity() {
         settingsUi = SettingsUi(this, settingsHost)
         onboardingUi = OnboardingUi(
             this,
-            onRequestMic = { ensureMicPermission() },
-            onRequestNotifications = { ensureNotificationPermission() },
-            onRequestBattery = { requestBatteryExemption() },
+            onRequestPermission = { kind -> settingsHost.settingsPermission(kind) },
+            onRequestAllRuntime = { ensureAllOnboardingRuntimePermissions() },
             onFinish = { finishOnboarding() }
         )
         updateStartButton(userWantsSession)
@@ -1606,6 +1607,8 @@ class MainActivity : Activity() {
                 "files" -> ensureFilesAccess()
                 "overlay" -> ensureOverlayPermission()
                 "health" -> ensureHealthPermissions()
+                "exact_alarm" -> ensureExactAlarmPermission()
+                "install" -> ensureInstallPermission()
                 else -> toast("Permission: $kind")
             }
         }
@@ -2083,6 +2086,10 @@ class MainActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_ONBOARD_ALL) {
+            val grantedCount = grantResults.count { it == PackageManager.PERMISSION_GRANTED }
+            toast("$grantedCount/${grantResults.size} permissions mil gayi")
+        }
         if (requestCode == ScanPage.REQ_CAMERA) {
             scanPage.onPermissionResult(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
             return
@@ -2258,6 +2265,81 @@ class MainActivity : Activity() {
                 ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         } catch (_: Throwable) {
+        }
+    }
+
+    private fun ensureAllOnboardingRuntimePermissions() {
+        val need = mutableListOf<String>()
+        fun add(permission: String) {
+            if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED &&
+                permission !in need
+            ) {
+                need.add(permission)
+            }
+        }
+        add(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        add(Manifest.permission.CAMERA)
+        add(Manifest.permission.READ_CONTACTS)
+        add(Manifest.permission.WRITE_CONTACTS)
+        add(Manifest.permission.CALL_PHONE)
+        add(Manifest.permission.SEND_SMS)
+        add(Manifest.permission.READ_SMS)
+        add(Manifest.permission.READ_CALL_LOG)
+        add(Manifest.permission.READ_CALENDAR)
+        add(Manifest.permission.WRITE_CALENDAR)
+        add(Manifest.permission.ACCESS_FINE_LOCATION)
+        add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            add(Manifest.permission.READ_MEDIA_IMAGES)
+            add(Manifest.permission.READ_MEDIA_VIDEO)
+        } else {
+            add(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        if (need.isEmpty()) {
+            toast("Sab runtime permissions already on hain")
+            return
+        }
+        requestPermissions(need.toTypedArray(), REQ_ONBOARD_ALL)
+    }
+
+    private fun ensureExactAlarmPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val alarm = getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        if (alarm?.canScheduleExactAlarms() == true) return
+        try {
+            startActivity(
+                Intent(
+                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    Uri.parse("package:$packageName")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Throwable) {
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (_: Throwable) {
+                toast("Exact alarm settings open nahi hui")
+            }
+        }
+    }
+
+    private fun ensureInstallPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (packageManager.canRequestPackageInstalls()) return
+        try {
+            startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Throwable) {
+            toast("Install permission settings open nahi hui")
         }
     }
 

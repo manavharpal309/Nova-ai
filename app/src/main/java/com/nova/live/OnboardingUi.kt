@@ -1,6 +1,8 @@
 package com.nova.live
 
 import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -8,6 +10,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -21,9 +24,8 @@ import android.widget.Toast
 
 class OnboardingUi(
     private val activity: MainActivity,
-    private val onRequestMic: () -> Unit,
-    private val onRequestNotifications: () -> Unit,
-    private val onRequestBattery: () -> Unit,
+    private val onRequestPermission: (String) -> Unit,
+    private val onRequestAllRuntime: () -> Unit,
     private val onFinish: () -> Unit
 ) {
     private data class PermissionRow(
@@ -397,26 +399,35 @@ class OnboardingUi(
 
     private fun renderPermissions() {
         val host = stepHost ?: return
+        val total = PermissionCatalog.all.size
+        val grantedCount = PermissionCatalog.all.count { isPermissionGranted(it.kind) }
         addHeading(
-            "Zaroori permissions",
-            "In ke bina Nova adhoori rehti hai. Aap kabhi bhi Settings se badal sakte ho."
+            "Permissions — sab ek jagah",
+            "$grantedCount/$total on. Nova ko jo permissions chahiye, sab yahan hain. Tap karke allow karo — Settings se kabhi bhi badal sakte ho."
         )
-        val perms = card(14)
-        addPermissionRow(
-            perms, "mic", "mic", NovaUi.blue,
-            "Microphone", "Voice, wake word 'Nova' aur voice commands ke liye"
-        ) { onRequestMic() }
-        perms.addView(NovaUi.hRule(activity))
-        addPermissionRow(
-            perms, "notifications", "bell", NovaUi.amber,
-            "Notifications", "Reminders, morning briefing aur alerts ke liye"
-        ) { onRequestNotifications() }
-        perms.addView(NovaUi.hRule(activity))
-        addPermissionRow(
-            perms, "battery", "bolt", NovaUi.green,
-            "Battery optimization", "Background me wake word aur agents chalein"
-        ) { onRequestBattery() }
-        host.addView(perms)
+        host.addView(
+            NovaUi.softButton(
+                activity,
+                "Runtime permissions ek saath allow karo",
+                NovaUi.accent,
+                { onRequestAllRuntime() },
+                46
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(46)
+                ).apply { topMargin = dp(10) }
+            }
+        )
+        for (group in PermissionCatalog.groups) {
+            host.addView(sectionLabel(group.title))
+            val perms = card(4)
+            for ((index, item) in group.items.withIndex()) {
+                if (index > 0) perms.addView(NovaUi.hRule(activity))
+                addPermissionRow(perms, item)
+            }
+            host.addView(perms)
+        }
         host.addView(
             bodyText(
                 "Nova permissions ka istemal sirf aapke kaam ke liye karti hai. Koi data bina bole upload nahi hota.",
@@ -431,6 +442,25 @@ class OnboardingUi(
 
         addPrimary("Aage badho") { goTo(OnboardingCore.nextStep(step)) }
         addBottomLinks(showSkip = false, skipLabel = "")
+    }
+
+    private fun sectionLabel(text: String): TextView = TextView(activity).apply {
+        this.text = text.uppercase()
+        setTextColor(NovaUi.accentSoft)
+        textSize = 11f
+        typeface = NovaUi.inter(activity, 700)
+        letterSpacing = 0.08f
+        setPadding(dp(4), dp(14), 0, dp(6))
+    }
+
+    private fun toneColor(tone: String): Int = when (tone) {
+        "blue" -> NovaUi.blue
+        "green" -> NovaUi.green
+        "amber" -> NovaUi.amber
+        "pink" -> NovaUi.pink
+        "violet" -> NovaUi.violet
+        "sky" -> NovaUi.sky
+        else -> NovaUi.accent
     }
 
     private fun renderDone() {
@@ -466,7 +496,8 @@ class OnboardingUi(
             }
         )
 
-        val state = permissionState()
+        val totalPerms = PermissionCatalog.all.size
+        val onPerms = PermissionCatalog.all.count { isPermissionGranted(it.kind) }
         val persona = Prefs.persona(activity)
         val hasKey = Prefs.apiKey(activity).isNotBlank()
         val summary = card(18)
@@ -474,7 +505,7 @@ class OnboardingUi(
         summary.addView(NovaUi.hRule(activity))
         summary.addView(rowItem("key", NovaUi.blue, "Gemini key", OnboardingCore.keyStatus(hasKey)))
         summary.addView(NovaUi.hRule(activity))
-        summary.addView(rowItem("shield", NovaUi.green, "Permissions", OnboardingCore.permissionsSummary(state)))
+        summary.addView(rowItem("shield", NovaUi.green, "Permissions", "$onPerms/$totalPerms on"))
         host.addView(summary)
         if (!hasKey) {
             host.addView(
@@ -575,13 +606,10 @@ class OnboardingUi(
 
     private fun addPermissionRow(
         parent: LinearLayout,
-        kind: String,
-        icon: String,
-        tint: Int,
-        title: String,
-        desc: String,
-        onRequest: () -> Unit
+        item: PermissionCatalog.Item
     ) {
+        val kind = item.kind
+        val tint = toneColor(item.tone)
         val granted = isPermissionGranted(kind)
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -592,7 +620,7 @@ class OnboardingUi(
             background = NovaUi.rounded(activity, Clay.withAlpha(tint, 26), 14f)
         }
         iconBox.addView(NovaIconView(activity).apply {
-            name = icon
+            name = item.icon
             this.tint = tint
         }, FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
         row.addView(iconBox, LinearLayout.LayoutParams(dp(38), dp(38)))
@@ -602,13 +630,13 @@ class OnboardingUi(
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         tb.addView(TextView(activity).apply {
-            text = title
+            text = item.title
             setTextColor(NovaUi.text)
             textSize = 14f
             typeface = NovaUi.inter(activity, 600)
         })
         tb.addView(TextView(activity).apply {
-            text = desc
+            text = item.desc
             setTextColor(NovaUi.subtext)
             textSize = 11.5f
             typeface = NovaUi.inter(activity, 400)
@@ -623,7 +651,7 @@ class OnboardingUi(
             typeface = NovaUi.inter(activity, 600)
             layoutParams = LinearLayout.LayoutParams(dp(82), dp(36))
             setOnClickListener {
-                if (!data.granted) onRequest()
+                if (!data.granted) onRequestPermission(data.kind)
             }
         }
         permissionRows.add(data)
@@ -652,19 +680,46 @@ class OnboardingUi(
     }
 
     private fun isPermissionGranted(kind: String): Boolean = when (kind) {
-        "mic" -> activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-            PackageManager.PERMISSION_GRANTED
-        "notifications" -> Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
+        "mic" -> granted(Manifest.permission.RECORD_AUDIO)
+        "notif_perm" -> Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            granted(Manifest.permission.POST_NOTIFICATIONS)
         "battery" -> (activity.getSystemService(Context.POWER_SERVICE) as? PowerManager)
             ?.isIgnoringBatteryOptimizations(activity.packageName) == true
+        "exact_alarm" -> Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            (activity.getSystemService(Context.ALARM_SERVICE) as? AlarmManager)
+                ?.canScheduleExactAlarms() == true
+        "install" -> Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            activity.packageManager.canRequestPackageInstalls()
+        "sms_read" -> granted(Manifest.permission.READ_SMS)
+        "phone" -> granted(Manifest.permission.CALL_PHONE) && granted(Manifest.permission.SEND_SMS)
+        "call_log" -> granted(Manifest.permission.READ_CALL_LOG)
+        "contacts" -> granted(Manifest.permission.READ_CONTACTS)
+        "write_contacts" -> granted(Manifest.permission.WRITE_CONTACTS)
+        "camera" -> granted(Manifest.permission.CAMERA)
+        "media" -> MediaGalleryTool.hasMediaPermission(activity)
+        "location" -> granted(Manifest.permission.ACCESS_FINE_LOCATION) ||
+            granted(Manifest.permission.ACCESS_COARSE_LOCATION)
+        "files" -> FileDocTool.hasFilesAccess(activity)
+        "calendar" -> granted(Manifest.permission.READ_CALENDAR) &&
+            granted(Manifest.permission.WRITE_CALENDAR)
+        "health" -> HealthTool.hasPermissions(activity)
+        "notifications" -> NovaNotificationListenerService.isEnabled(activity)
+        "accessibility" -> NovaAccessibilityService.isEnabled(activity)
+        "usage" -> ScreenTimeTool.hasAccess(activity)
+        "overlay" -> FloatingBubble.canDraw(activity)
+        "write_settings" -> Settings.System.canWrite(activity)
+        "dnd" -> (activity.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
+            ?.isNotificationPolicyAccessGranted == true
+        "termux" -> TermuxTool.hasPermission(activity)
         else -> false
     }
 
+    private fun granted(permission: String): Boolean =
+        activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
     private fun permissionState(): OnboardingCore.PermissionState = OnboardingCore.PermissionState(
         mic = isPermissionGranted("mic"),
-        notifications = isPermissionGranted("notifications"),
+        notifications = isPermissionGranted("notif_perm"),
         battery = isPermissionGranted("battery")
     )
 
