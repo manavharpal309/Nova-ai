@@ -21,6 +21,7 @@ object ToolSelector {
         "screen_recorder", "screenshot_ai", "focus_automation", "floating_bubble", "share_inbox",
         "deep_research", "price_tracker", "page_monitor", "rss_digest", "summarize_link", "doc_chat",
         "security_recon", "github", "visual_memory", "study", "portfolio", "travel",
+        "relationship", "media_cast", "plugin_store", "medication",
         "location"
     )
 
@@ -101,7 +102,19 @@ object ToolSelector {
         Regex("""\b(portfolio|holdings?|mutual funds?|shares?|stocks?|investments?|nifty|sensex|bitcoin|crypto|ticker|pnl|kitna profit)\b""") to
             setOf("portfolio", "live_rates"),
         Regex("""\b(trips?|travel|itinerary|packing(?: list)?|ghoomne|ghumne|vacation|holiday|flights?|hotels?|trek|tour)\b""") to
-            setOf("travel")
+            setOf("travel"),
+        Regex("""\b(relationship|rishte?|crm|gift idea|gift|tuhfa|promise|wada|vada|follow[- ]?up|followup|last contact|milna hai|mila tha|interaction)\b""") to
+            setOf("relationship", "birthdays"),
+        Regex("""\b(dlna|upnp|cast(?:ing)?|chromecast|media renderer|smart tv|tv par|tv pe|tv (?:pause|play|stop|volume)|speaker.*(?:wifi|cast)|(?:volume|mute|pause|play|seek).*\btv\b)\b""") to
+            setOf("media_cast"),
+        Regex("""\b(plugin store|plugins?|extensions?|add[- ]?ons?|mcp server|mcp|install (?:a )?tool|tool install|naya tool|custom tools? export|marketplace)\b""") to
+            setOf("plugin_store"),
+        Regex("""\b(dawai|dawa|medicine|medicines|medication|tablet|goli|dose|pill|adherence|(?:dawai|medicine|medication|tablet).*(?:reminder|yaad|time|schedule))\b""") to
+            setOf("medication", "health_data"),
+        Regex("""\b(repo summary|repository summary|code search|search code|code me|code mein|function kahan|github search)\b""") to
+            setOf("github"),
+        Regex("""\b(geofence|location trigger|home trigger|ghar pahunch|jab main ghar|location.*trigger|trigger.*location)\b""") to
+            setOf("trigger_agent", "location")
     )
 
     fun select(query: String?): Set<String> {

@@ -130,4 +130,87 @@ class GitHubCoreTest {
         assertTrue(multiline.contains("- feat: first line"))
         assertFalse(multiline.contains("second line body"))
     }
+
+    @Test
+    fun buildCodeSearchQueryBuildsQualifiers() {
+        val repo = GitHubCore.RepoRef("manavharpal309", "Nova-ai")
+        assertEquals("fun main repo:manavharpal309/Nova-ai language:kotlin filename:Main.kt path:app/src", GitHubCore.buildCodeSearchQuery("fun main", repo, "ignored", "kotlin", "Main.kt", "app/src"))
+        assertEquals("socket user:octocat", GitHubCore.buildCodeSearchQuery("socket", null, "octocat"))
+        assertEquals("filename:build.gradle", GitHubCore.buildCodeSearchQuery("", null, "", "", "build.gradle", ""))
+        assertEquals("", GitHubCore.buildCodeSearchQuery("   "))
+    }
+
+    @Test
+    fun languageSharesSortsAndComputesPercent() {
+        val shares = GitHubCore.languageShares(mapOf("Kotlin" to 7500L, "Java" to 2000L, "XML" to 500L, "Zero" to 0L))
+        assertEquals(3, shares.size)
+        assertEquals("Kotlin", shares[0].name)
+        assertEquals(75.0, shares[0].percent, 1e-6)
+        assertEquals("Java", shares[1].name)
+        assertEquals(20.0, shares[1].percent, 1e-6)
+        assertEquals("XML", shares[2].name)
+        assertEquals(5.0, shares[2].percent, 1e-6)
+        assertEquals(7500L, shares[0].bytes)
+        val limited = GitHubCore.languageShares(mapOf("A" to 10L, "B" to 20L, "C" to 30L), max = 2)
+        assertEquals(listOf("C", "B"), limited.map { it.name })
+        assertTrue(GitHubCore.languageShares(emptyMap()).isEmpty())
+        assertTrue(GitHubCore.languageShares(mapOf("A" to 0L)).isEmpty())
+        val tie = GitHubCore.languageShares(mapOf("B" to 10L, "A" to 10L))
+        assertEquals(listOf("A", "B"), tie.map { it.name })
+    }
+
+    @Test
+    fun summarizeTreeCountsFoldersExtensionsAndRoots() {
+        val stats = GitHubCore.summarizeTree(
+            listOf(
+                "README.md",
+                "app/build.gradle",
+                "app/src/Main.kt",
+                "app/src/Main.kt.bak",
+                ".github/workflows/build.yml",
+                "/docs/guide.md",
+                "docs/README.md",
+                "LICENSE",
+                "",
+                "   "
+            )
+        )
+        assertEquals(8, stats.totalFiles)
+        assertEquals(listOf("app" to 3, "docs" to 2, ".github" to 1), stats.topDirs)
+        assertEquals(listOf("LICENSE", "README.md"), stats.rootFiles)
+        val ext = stats.extensions.toMap()
+        assertEquals(1, ext[".kt"])
+        assertEquals(3, ext[".md"])
+        assertEquals(1, ext[".yml"])
+        assertEquals(1, ext[".gradle"])
+        assertEquals(1, ext[".bak"])
+        val limited = GitHubCore.summarizeTree(listOf("a/1.kt", "b/2.kt", "c/3.kt"), maxTop = 1, maxExt = 1)
+        assertEquals(1, limited.topDirs.size)
+        assertEquals(1, limited.extensions.size)
+        assertTrue(GitHubCore.summarizeTree(emptyList()).topDirs.isEmpty())
+        assertEquals(0, GitHubCore.summarizeTree(emptyList()).totalFiles)
+    }
+
+    @Test
+    fun pickReadmePrefersRootAndShortNames() {
+        assertEquals("README.md", GitHubCore.pickReadme(listOf("docs/README.md", "app/README.txt", "README.md")))
+        assertEquals("readme.rst", GitHubCore.pickReadme(listOf("docs/README.md", "readme.rst")))
+        assertEquals("README", GitHubCore.pickReadme(listOf("src/README", "README")))
+        assertNull(GitHubCore.pickReadme(listOf("src/Main.kt", "build.gradle")))
+        assertNull(GitHubCore.pickReadme(emptyList()))
+    }
+
+    @Test
+    fun readmeExcerptCleansCommentsAndTruncates() {
+        val raw = "# Nova\r\n\r\n<!-- hidden comment -->\r\nKuch text   \r\n\r\n\r\n\r\nAur text"
+        val ex = GitHubCore.readmeExcerpt(raw, 500)
+        assertEquals("# Nova\n\nKuch text\n\nAur text", ex)
+        assertFalse(ex.contains("hidden"))
+        val long = "x".repeat(300)
+        val cut = GitHubCore.readmeExcerpt(long, 100)
+        assertTrue(cut.endsWith("... (aur padhne ke liye repo URL par README dekho)"))
+        assertTrue(cut.length < 300)
+        assertEquals("", GitHubCore.readmeExcerpt("   \n  \n", 500))
+        assertEquals("", GitHubCore.readmeExcerpt(null))
+    }
 }

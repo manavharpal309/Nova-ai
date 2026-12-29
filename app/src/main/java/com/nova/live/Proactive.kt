@@ -1,5 +1,6 @@
 package com.nova.live
 
+import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -9,11 +10,15 @@ import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.location.Location
+import android.location.LocationManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -139,6 +144,97 @@ object Proactive {
                 15 * 60_000L,
                 pi
             )
+        } catch (_: Throwable) {
+        }
+    }
+
+    private const val LOCATION_REQUEST_CODE = 9302
+
+    private fun hasFineLocation(ctx: Context): Boolean = try {
+        ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    } catch (_: Throwable) {
+        false
+    }
+
+    private fun hasCoarseLocation(ctx: Context): Boolean = try {
+        ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    } catch (_: Throwable) {
+        false
+    }
+
+    private fun hasBackgroundLocation(ctx: Context): Boolean = try {
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+    } catch (_: Throwable) {
+        false
+    }
+
+    fun locationPermissionNote(ctx: Context): String = when {
+        !hasFineLocation(ctx) && !hasCoarseLocation(ctx) ->
+            "\nNote: Location permission nahi hai. Nova Settings me Location 'Allow all the time' karo, tabhi location trigger chalega."
+        !hasBackgroundLocation(ctx) ->
+            "\nNote: Location permission 'Allow all the time' karo, warna background me location trigger nahi chalega."
+        else -> ""
+    }
+
+    private fun locationPointFromArgs(args: JSONObject): GeoCore.Point? {
+        val lat = args.optString("lat").trim().ifEmpty { args.optString("latitude").trim() }.toDoubleOrNull()
+        val lngRaw = args.optString("lng").trim().ifEmpty { args.optString("lon").trim() }.ifEmpty { args.optString("longitude").trim() }
+        val lng = lngRaw.toDoubleOrNull()
+        if (lat != null && lng != null && GeoCore.validCoords(lat, lng)) return GeoCore.Point(lat, lng)
+        val raw = args.optString("coords").trim().ifEmpty { args.optString("latlng").trim() }
+            .ifEmpty { args.optString("location_coords").trim() }
+        return GeoCore.parseCoords(raw)
+    }
+
+    private fun locationPendingIntent(ctx: Context): PendingIntent? = try {
+        val intent = Intent(ctx, AgentAlarmReceiver::class.java)
+            .setAction(AgentAlarmReceiver.ACTION_LOCATION_UPDATE)
+        PendingIntent.getBroadcast(
+            ctx,
+            LOCATION_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        )
+    } catch (_: Throwable) {
+        null
+    }
+
+    fun syncLocationTriggers(ctx: Context) {
+        try {
+            val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
+            val pi = locationPendingIntent(ctx) ?: return
+            try {
+                lm.removeUpdates(pi)
+            } catch (_: Throwable) {
+            }
+            val active = try {
+                AgentStore.triggers(ctx).any {
+                    it.optBoolean("enabled", true) && it.optString("type") == "location"
+                }
+            } catch (_: Throwable) {
+                false
+            }
+            if (!active) return
+            if (!hasFineLocation(ctx) && !hasCoarseLocation(ctx)) return
+            val fine = hasFineLocation(ctx)
+            val enabled = { p: String -> try { lm.isProviderEnabled(p) } catch (_: Throwable) { false } }
+            val providers = mutableListOf<String>()
+            if (enabled(LocationManager.NETWORK_PROVIDER)) providers.add(LocationManager.NETWORK_PROVIDER)
+            if (fine && enabled(LocationManager.GPS_PROVIDER)) providers.add(LocationManager.GPS_PROVIDER)
+            if (providers.isEmpty()) {
+                try {
+                    lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 60_000L, 25f, pi)
+                } catch (_: Throwable) {
+                }
+                return
+            }
+            for (p in providers) {
+                try {
+                    lm.requestLocationUpdates(p, 60_000L, 25f, pi)
+                } catch (_: Throwable) {
+                }
+            }
         } catch (_: Throwable) {
         }
     }
@@ -281,13 +377,14 @@ object Proactive {
                 val type = when (typeRaw) {
                     "battery_low", "battery", "battery-low" -> "battery_low"
                     "notification", "notif", "notifications" -> "notification"
-                    else -> return fail("type 'battery_low' ya 'notification' hona chahiye.")
+                    "location", "loc", "place", "geofence", "gps" -> "location"
+                    else -> return fail("type 'battery_low', 'notification' ya 'location' hona chahiye.")
                 }
                 val goal = args.optString("goal").trim()
                 if (goal.isEmpty()) return fail("goal chahiye — trigger hone par agent kya kare.")
                 if (list.size >= 30) return fail("Max 30 triggers — pehle kuch remove karo.")
                 val id = "t" + UUID.randomUUID().toString().take(6)
-                val cooldown = args.optInt("cooldown_min", 30).coerceIn(1, 1440)
+                val cooldown = args.optInt("cooldown_min", GeoCore.DEFAULT_COOLDOWN_MIN).coerceIn(1, 1440)
                 val item = JSONObject()
                     .put("id", id)
                     .put("type", type)
@@ -296,39 +393,72 @@ object Proactive {
                     .put("enabled", true)
                     .put("lastFired", 0)
                     .put("createdAt", System.currentTimeMillis())
+                var locationNote = ""
                 if (type == "battery_low") {
                     val threshold = args.optDouble("threshold", 20.0).coerceIn(5.0, 50.0).toInt()
                     item.put("threshold", threshold)
-                } else {
+                } else if (type == "notification") {
                     item.put("app", args.optString("app").trim())
                     item.put("keyword", args.optString("keyword").trim())
+                } else {
+                    val point = locationPointFromArgs(args)
+                        ?: return fail("Location trigger ke liye lat aur lng do (jaise lat=28.6139 lng=77.2090) ya coords='28.6139,77.2090'. Radius meters me (default 150, min 25, max 10000).")
+                    val radius = GeoCore.normalizeRadius(args.optInt("radius", GeoCore.DEFAULT_RADIUS_M))
+                    val event = GeoCore.normalizeEvent(args.optString("event").trim().ifEmpty { args.optString("on").trim() })
+                        ?: return fail("event 'enter', 'exit' ya 'both' hona chahiye.")
+                    val place = args.optString("place").trim().ifEmpty { args.optString("label").trim() }.take(80)
+                    item.put("lat", point.lat)
+                    item.put("lng", point.lng)
+                    item.put("radius", radius)
+                    item.put("event", event)
+                    if (place.isNotEmpty()) item.put("place", place)
+                    locationNote = locationPermissionNote(ctx)
                 }
                 list.add(item)
                 AgentStore.saveTriggers(ctx, list)
                 if (type == "battery_low") syncBatteryCheck(ctx)
-                val desc = if (type == "battery_low") {
-                    "battery <= ${item.optInt("threshold", 20)}% (not charging)"
-                } else {
-                    "notification" +
+                if (type == "location") syncLocationTriggers(ctx)
+                val desc = when (type) {
+                    "battery_low" -> "battery <= ${item.optInt("threshold", 20)}% (not charging)"
+                    "location" -> {
+                        val label = item.optString("place")
+                        "location " + (if (label.isNotBlank()) "$label " else "") +
+                            "(${GeoCore.coordText(item.optDouble("lat"), item.optDouble("lng"))}) ±${GeoCore.radiusLabel(item.optInt("radius", GeoCore.DEFAULT_RADIUS_M))} · on ${item.optString("event", "enter")}"
+                    }
+                    else -> "notification" +
                         (if (item.optString("app").isNotBlank()) " app=${item.optString("app")}" else "") +
                         (if (item.optString("keyword").isNotBlank()) " keyword=${item.optString("keyword")}" else "")
                 }
-                ok("Trigger agent #$id set: $desc → \"${goal.take(80)}\".\nCooldown: $cooldown min.")
+                ok("Trigger agent #$id set: $desc → \"${goal.take(80)}\".\nCooldown: $cooldown min.$locationNote")
             }
             "list" -> {
                 if (list.isEmpty()) {
-                    ok("Koi trigger agent nahi hai. Chat me bolo: 'battery 20% par batao' ya 'is app ka message aaye toh summary do'.")
+                    ok("Koi trigger agent nahi hai. Chat me bolo: 'battery 20% par batao', 'is app ka message aaye toh summary do' ya 'ghar pahunchte hi reminder do'.")
                 } else {
                     val sb = StringBuilder("Trigger agents (${list.size}):\n")
                     for (item in list) {
                         sb.append("- #").append(item.optString("id"))
                             .append(" · ").append(item.optString("type"))
                             .append(" · ").append(if (item.optBoolean("enabled", true)) "ON" else "OFF")
-                        if (item.optString("type") == "battery_low") {
-                            sb.append(" · <= ").append(item.optInt("threshold", 20)).append('%')
-                        } else {
-                            if (item.optString("app").isNotBlank()) sb.append(" · app=").append(item.optString("app"))
-                            if (item.optString("keyword").isNotBlank()) sb.append(" · keyword=").append(item.optString("keyword"))
+                        when (item.optString("type")) {
+                            "battery_low" -> sb.append(" · <= ").append(item.optInt("threshold", 20)).append('%')
+                            "location" -> {
+                                val label = item.optString("place")
+                                if (label.isNotBlank()) sb.append(" · ").append(label)
+                                sb.append(" · ").append(GeoCore.coordText(item.optDouble("lat"), item.optDouble("lng")))
+                                    .append(" ±").append(GeoCore.radiusLabel(item.optInt("radius", GeoCore.DEFAULT_RADIUS_M)))
+                                    .append(" · on ").append(item.optString("event", "enter"))
+                                if (item.has("inside") && !item.isNull("inside")) {
+                                    sb.append(" · now ").append(if (item.optBoolean("inside", false)) "inside" else "outside")
+                                }
+                                if (item.has("lastDistance") && !item.isNull("lastDistance")) {
+                                    sb.append(" (").append(GeoCore.distanceText(item.optDouble("lastDistance", 0.0))).append(")")
+                                }
+                            }
+                            else -> {
+                                if (item.optString("app").isNotBlank()) sb.append(" · app=").append(item.optString("app"))
+                                if (item.optString("keyword").isNotBlank()) sb.append(" · keyword=").append(item.optString("keyword"))
+                            }
                         }
                         sb.append('\n').append("  goal: ").append(item.optString("goal").take(140)).append('\n')
                     }
@@ -342,6 +472,7 @@ object Proactive {
                 val removed = list.removeAt(idx)
                 AgentStore.saveTriggers(ctx, list)
                 if (removed.optString("type") == "battery_low") syncBatteryCheck(ctx)
+                if (removed.optString("type") == "location") syncLocationTriggers(ctx)
                 ok("Trigger #$id hata diya.")
             }
             "enable", "disable" -> {
@@ -354,7 +485,8 @@ object Proactive {
                 list[idx] = item
                 AgentStore.saveTriggers(ctx, list)
                 syncBatteryCheck(ctx)
-                ok("Trigger #$id ${if (enable) "ON" else "OFF"} ho gaya.")
+                syncLocationTriggers(ctx)
+                ok("Trigger #$id ${if (enable) "ON" else "OFF"} ho gaya." + if (enable && item.optString("type") == "location") locationPermissionNote(ctx) else "")
             }
             else -> fail("Unknown trigger_agent action: $action")
         }
@@ -429,6 +561,69 @@ object Proactive {
         }
     }
 
+    fun onLocationUpdate(ctx: Context, intent: Intent) {
+        try {
+            val loc: Location? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(LocationManager.KEY_LOCATION_CHANGED, Location::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                val legacy: Location? = intent.getParcelableExtra(LocationManager.KEY_LOCATION_CHANGED)
+                legacy
+            }
+            if (loc == null) return
+            checkLocation(ctx, loc.latitude, loc.longitude)
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun checkLocation(ctx: Context, lat: Double, lng: Double) {
+        try {
+            if (!GeoCore.validCoords(lat, lng)) return
+            val list = AgentStore.triggers(ctx)
+            if (list.isEmpty()) return
+            val now = System.currentTimeMillis()
+            var changed = false
+            val fires = mutableListOf<String>()
+            for (item in list) {
+                if (!item.optBoolean("enabled", true)) continue
+                if (item.optString("type") != "location") continue
+                val tLat = item.optDouble("lat", Double.NaN)
+                val tLng = item.optDouble("lng", Double.NaN)
+                if (!GeoCore.validCoords(tLat, tLng)) continue
+                val radius = GeoCore.normalizeRadius(item.optInt("radius", GeoCore.DEFAULT_RADIUS_M))
+                val dist = GeoCore.haversineMeters(lat, lng, tLat, tLng)
+                val inside = dist <= radius
+                val hadPrev = item.has("inside") && !item.isNull("inside")
+                val prev: Boolean? = if (hadPrev) item.optBoolean("inside", false) else null
+                item.put("inside", inside)
+                item.put("lastDistance", dist.toInt())
+                item.put("lastChecked", now)
+                changed = true
+                val event = GeoCore.normalizeEvent(item.optString("event")) ?: "enter"
+                if (!GeoCore.shouldFire(event, prev, inside)) continue
+                val cooldown = item.optInt("cooldownMin", GeoCore.DEFAULT_COOLDOWN_MIN).coerceAtLeast(1) * 60_000L
+                if (now - item.optLong("lastFired", 0) < cooldown) continue
+                item.put("lastFired", now)
+                val place = item.optString("place").trim().ifEmpty { GeoCore.coordText(tLat, tLng) }
+                val goal = fillTemplate(
+                    item.optString("goal"),
+                    mapOf(
+                        "place" to place,
+                        "distance" to GeoCore.distanceText(dist),
+                        "lat" to String.format(Locale.US, "%.5f", lat),
+                        "lng" to String.format(Locale.US, "%.5f", lng),
+                        "radius" to GeoCore.radiusLabel(radius),
+                        "event" to if (inside) "enter" else "exit"
+                    )
+                )
+                if (goal.isNotBlank()) fires.add(goal)
+            }
+            if (changed) AgentStore.saveTriggers(ctx, list)
+            for (g in fires) fireGoal(ctx, g, "trigger")
+        } catch (_: Throwable) {
+        }
+    }
+
     fun onBoot(ctx: Context) {
         try {
             val list = AgentStore.schedules(ctx)
@@ -455,6 +650,7 @@ object Proactive {
             }
             if (changed) AgentStore.saveSchedules(ctx, list)
             syncBatteryCheck(ctx)
+            syncLocationTriggers(ctx)
         } catch (_: Throwable) {
         }
     }
@@ -517,6 +713,7 @@ class AgentAlarmReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_SCHEDULE = "com.nova.live.action.AGENT_SCHEDULE"
         const val ACTION_CHECK_TRIGGERS = "com.nova.live.action.CHECK_TRIGGERS"
+        const val ACTION_LOCATION_UPDATE = "com.nova.live.action.LOCATION_UPDATE"
         const val ACTION_FIRE_GOAL = "com.nova.live.action.FIRE_GOAL"
         const val EXTRA_ID = "id"
         const val EXTRA_GOAL = "goal"
@@ -616,6 +813,7 @@ class AgentAlarmReceiver : BroadcastReceiver() {
                     }
                 }
                 ACTION_CHECK_TRIGGERS -> Proactive.checkBattery(ctx)
+                ACTION_LOCATION_UPDATE -> Proactive.onLocationUpdate(ctx, intent)
                 ACTION_FIRE_GOAL -> {
                     val goal = intent.getStringExtra(EXTRA_GOAL).orEmpty()
                     val source = intent.getStringExtra(EXTRA_SOURCE).orEmpty().ifEmpty { "trigger" }

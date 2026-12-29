@@ -50,7 +50,8 @@ object AgentEngine {
         "location", "screen_time", "media_gallery", "scan_qr",
         "list_files", "read_file", "health_data",
         "permission_audit", "phishing_scan",
-        "security_recon", "github", "visual_memory", "study", "portfolio", "travel"
+        "security_recon", "github", "visual_memory", "study", "portfolio", "travel",
+        "relationship", "media_cast", "plugin_store", "medication"
     )
 
     private val VERIFY_TOOLS = setOf(
@@ -61,7 +62,8 @@ object AgentEngine {
         "location", "screen_time", "media_gallery",
         "list_files", "read_file", "health_data",
         "permission_audit", "phishing_scan",
-        "security_recon", "github", "visual_memory", "study", "portfolio", "travel"
+        "security_recon", "github", "visual_memory", "study", "portfolio", "travel",
+        "relationship", "media_cast", "plugin_store", "medication"
     )
 
     private val LONG_TOOLS = setOf("build_apk", "termux_run", "opencode", "pc_control")

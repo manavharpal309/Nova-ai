@@ -49,7 +49,9 @@ object VoiceGuardian {
         "secure_vault",
         "security_recon",
         "github",
-        "visual_memory"
+        "visual_memory",
+        "plugin_store",
+        "media_cast"
     )
 
     data class Profile(val embeddings: List<FloatArray>, val baseThreshold: Float) {

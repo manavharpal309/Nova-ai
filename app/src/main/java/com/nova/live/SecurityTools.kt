@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit
 object SecurityTools {
     private const val UA =
         "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 " +
-            "(KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36 Nova/2.52"
+            "(KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36 Nova/2.53"
 
     private const val MAX_REDIRECTS = 5
     private const val MAX_SMS_LINKS = 40

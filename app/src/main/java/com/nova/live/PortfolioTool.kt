@@ -137,7 +137,7 @@ object PortfolioTool {
             .header(
                 "User-Agent",
                 "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 " +
-                    "(KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36 Nova/2.52"
+                    "(KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36 Nova/2.53"
             )
             .header("Accept", "application/json,text/plain,*/*")
             .build()
