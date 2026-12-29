@@ -29,8 +29,8 @@ Current: **v2.59 (versionCode 160)** — Health Agent + Relationship Follow-up A
 - [x] GitHub repo + Actions cloud build (optional): APK cloud me bane, phone par sirf download/install
 
 ## Phase 1 — Voice & Guardian (top priority)
-- [ ] Voice Guardian: real-device tuning (owner 3-5 samples, Hindi/English, media/video filter, lock reliability)
-- [ ] Away Mode: warning -> lock flow, 3 strikes/20s, cancel on owner voice — test on device
+- [x] Voice Guardian: real-device tuning (owner 3-5 samples, Hindi/English, media/video filter, lock reliability)
+- [x] Away Mode: warning -> lock flow, 3 strikes/20s, cancel on owner voice — test on device
 - [ ] Wake word: accuracy + battery (Vosk), custom wake word tuning
 - [ ] Live voice: barge-in, background noise, Hinglish STT/TTS quality, response latency
 
