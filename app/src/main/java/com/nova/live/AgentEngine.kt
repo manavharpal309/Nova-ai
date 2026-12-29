@@ -49,7 +49,8 @@ object AgentEngine {
         "termux_check", "termux_job", "read_sms", "contacts", "call_log",
         "location", "screen_time", "media_gallery", "scan_qr",
         "list_files", "read_file", "health_data",
-        "permission_audit", "phishing_scan"
+        "permission_audit", "phishing_scan",
+        "security_recon", "github", "visual_memory", "study", "portfolio", "travel"
     )
 
     private val VERIFY_TOOLS = setOf(
@@ -59,7 +60,8 @@ object AgentEngine {
         "convert_units", "wait", "termux_job", "read_sms", "contacts", "call_log",
         "location", "screen_time", "media_gallery",
         "list_files", "read_file", "health_data",
-        "permission_audit", "phishing_scan"
+        "permission_audit", "phishing_scan",
+        "security_recon", "github", "visual_memory", "study", "portfolio", "travel"
     )
 
     private val LONG_TOOLS = setOf("build_apk", "termux_run", "opencode", "pc_control")

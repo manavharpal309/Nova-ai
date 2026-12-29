@@ -124,7 +124,7 @@ object LiveRatesTool {
         }
     }
 
-    private val COIN_IDS = mapOf(
+    internal val COIN_IDS = mapOf(
         "btc" to "bitcoin", "bitcoin" to "bitcoin",
         "eth" to "ethereum", "ethereum" to "ethereum",
         "sol" to "solana", "solana" to "solana",
@@ -203,7 +203,7 @@ object LiveRatesTool {
         }
     }
 
-    private val SYMBOL_ALIASES = mapOf(
+    internal val SYMBOL_ALIASES = mapOf(
         "nifty" to "^NSEI", "nifty50" to "^NSEI", "nifty 50" to "^NSEI",
         "sensex" to "^BSESN",
         "banknifty" to "^NSEBANK", "bank nifty" to "^NSEBANK",

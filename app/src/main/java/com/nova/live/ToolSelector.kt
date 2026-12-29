@@ -20,6 +20,7 @@ object ToolSelector {
         "clipboard_ai", "macro_recorder", "file_manager", "pdf_image_toolkit",
         "screen_recorder", "screenshot_ai", "focus_automation", "floating_bubble", "share_inbox",
         "deep_research", "price_tracker", "page_monitor", "rss_digest", "summarize_link", "doc_chat",
+        "security_recon", "github", "visual_memory", "study", "portfolio", "travel",
         "location"
     )
 
@@ -88,7 +89,19 @@ object ToolSelector {
         Regex("""\b(permission audit|privacy audit|app permissions?|permissions?|kaun se apps?|which apps?|kaun sa app|location access|mic access|camera access|dangerous permissions?|special access|accessibility access|notification access|device admin|overlay access|usage access|install unknown|sideload)\b""") to
             setOf("permission_audit"),
         Regex("""\b(phishing|scam link|fake link|suspicious link|link safe|safe link|link check|check (?:this )?link|is link|ye link|link scan|url scan|scan link|link.*sms|sms.*link|message.*link|link.*message|open karna safe|link ko check|link verify)\b""") to
-            setOf("phishing_scan", "read_sms")
+            setOf("phishing_scan", "read_sms"),
+        Regex("""\b(security audit|security check|security recon|device audit|hardening|port scan|network scan|subnet scan|open ports?|dns lookup|dns check|whois|rdap|http headers?|security headers?|apk audit|rooted|root check|usb debugging|sideload|(?:wifi|network).*(?:scan|ports?)|local network)\b""") to
+            setOf("security_recon"),
+        Regex("""\b(github|git hub|pull requests?|workflow runs?|build fail(?:ed|ure)?|release notes?|changelog|repo info|repos?\b|repository|commit history|star history)\b""") to
+            setOf("github", "termux_check", "termux_run", "termux_job", "build_apk", "opencode"),
+        Regex("""\b(visual memory|screen yaad|ye screen yaad|isko yaad rakho|is screen ko|screen.*yaad rakho|visual notes?|screenshot yaad|photo yaad rakho|peechhe kya dekha tha)\b""") to
+            setOf("visual_memory"),
+        Regex("""\b(flash ?cards?|quiz|revision|revise|study|padhai|padhna|decks?|spaced repetition|test lo|sawal jawab)\b""") to
+            setOf("study"),
+        Regex("""\b(portfolio|holdings?|mutual funds?|shares?|stocks?|investments?|nifty|sensex|bitcoin|crypto|ticker|pnl|kitna profit)\b""") to
+            setOf("portfolio", "live_rates"),
+        Regex("""\b(trips?|travel|itinerary|packing(?: list)?|ghoomne|ghumne|vacation|holiday|flights?|hotels?|trek|tour)\b""") to
+            setOf("travel")
     )
 
     fun select(query: String?): Set<String> {

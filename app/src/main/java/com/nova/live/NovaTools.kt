@@ -1304,6 +1304,128 @@ object NovaTools {
                     .put("question", prop("STRING", "Question about the loaded document"))
             )
         )
+        .put(
+            function(
+                "security_recon",
+                "On-device security recon and self-audit toolkit (local-only, safe): device_audit checks root indicators, ADB, developer options, screen lock, sideload and gives a hardening score; network_scan discovers open ports on the user's own private subnet (192.168.x.x, 10.x.x.x, 172.16-31.x.x, /24 to /30, needs confirm=true); port_scan scans a private IP or localhost (needs confirm=true); dns_lookup resolves A/AAAA records; whois gets RDAP domain info (registrar, dates, nameservers); http_headers checks missing security headers and server disclosure; apk_audit inspects a local APK (package, permissions, debuggable, signing cert SHA-256, score); log shows recent recon history. Public IPs are refused, and only the user's own Wi-Fi/local network may be scanned. Use for 'phone security check karo', 'apk audit karo', 'mere wifi me kaun se devices/ports khule hain', 'domain ka whois nikalo', 'website ke security headers check karo'.",
+                JSONObject()
+                    .put("action", prop("STRING", "Action to run", listOf("device_audit", "network_scan", "port_scan", "dns_lookup", "whois", "http_headers", "apk_audit", "log")))
+                    .put("host", prop("STRING", "Private IPv4 or localhost for port_scan"))
+                    .put("target", prop("STRING", "Private subnet CIDR/IP for network_scan, or domain for dns_lookup/whois"))
+                    .put("domain", prop("STRING", "Domain name for dns_lookup or whois"))
+                    .put("url", prop("STRING", "http/https URL for http_headers"))
+                    .put("path", prop("STRING", "Local APK file path for apk_audit"))
+                    .put("ports", prop("STRING", "Port list/ranges like 22,80,443,8000-8010, or 'quick'/'common'. Default quick ports"))
+                    .put("confirm", prop("BOOLEAN", "Must be true to run active scans (network_scan, port_scan)"))
+                    .put("timeout_ms", prop("INTEGER", "Per-port connect timeout in ms, default 500 for port_scan and 150 for network_scan"))
+                    .put("max_hosts", prop("INTEGER", "Max hosts to probe in network_scan, default 64, max 254"))
+                    .put("limit", prop("INTEGER", "Max log entries to show, default 10"))
+            )
+        )
+        .put(
+            function(
+                "github",
+                "GitHub assistant using a saved personal access token (stored in encrypted SecureStore). Actions: repo (repo info, stars, branches), issues (repo issues), prs (pull requests), commits (recent commits, optional branch), actions (workflow runs), build_fail (latest or run_id failed workflow, failed jobs and errors extracted from logs), release_notes (grouped commit notes via from/to refs or recent commits), digest (repo summary), set_token (save PAT; read-only classic or fine-grained token is enough), clear_token, status. Use repo='owner/name' or owner+name. If no token is set, only public repos work with rate limits; for private repos ask the user for a PAT and save it with set_token. Use for 'mere GitHub repo ka status batao', 'build kyu fail hua', 'issues dikhao', 'release notes banao'.",
+                JSONObject()
+                    .put("action", prop("STRING", "Action to run", listOf("repo", "issues", "prs", "commits", "actions", "build_fail", "release_notes", "digest", "set_token", "clear_token", "status")))
+                    .put("repo", prop("STRING", "Repository as owner/name, for example manavharpal309/Nova-ai"))
+                    .put("owner", prop("STRING", "Repository owner (alternative to repo)"))
+                    .put("name", prop("STRING", "Repository name (alternative to repo)"))
+                    .put("number", prop("INTEGER", "Issue or PR number when using a single issue/PR"))
+                    .put("state", prop("STRING", "Filter: open, closed or all", listOf("open", "closed", "all")))
+                    .put("limit", prop("INTEGER", "Max items to return, default 10"))
+                    .put("include_prs", prop("BOOLEAN", "Include pull requests in issues listing, default false"))
+                    .put("branch", prop("STRING", "Branch/ref filter for commits or actions"))
+                    .put("run_id", prop("INTEGER", "Workflow run id for build_fail; 0 or omitted picks latest failed run"))
+                    .put("from", prop("STRING", "Base ref/tag for release_notes compare"))
+                    .put("to", prop("STRING", "Head ref/tag for release_notes compare"))
+                    .put("token", prop("STRING", "GitHub personal access token for set_token"))
+            )
+        )
+        .put(
+            function(
+                "visual_memory",
+                "Visual and screen memory vault (encrypted on-device): save descriptions/details/tags/images (remember), capture the current screen using Accessibility + AI vision and remember it (screen; needs Accessibility service ON and Android 11+), list, search, get, latest, delete, clear (needs confirm=true), status. Screenshots are saved in Pictures/Nova. Use for 'ye screen yaad rakho', 'is photo ke baare me yaad rakho', 'maine jo dekha tha woh yaad karo', visual notes and recall queries.",
+                JSONObject()
+                    .put("action", prop("STRING", "Action to run", listOf("remember", "screen", "list", "search", "get", "latest", "delete", "clear", "status")))
+                    .put("text", prop("STRING", "Description/content to remember (also description, summary, content, title)"))
+                    .put("details", prop("STRING", "Optional extra details or notes"))
+                    .put("source", prop("STRING", "Source label like manual, screen, photo, screenshot; default manual"))
+                    .put("tags", prop("STRING", "Comma separated tags"))
+                    .put("image_path", prop("STRING", "Optional local image path to attach"))
+                    .put("id", prop("STRING", "Entry id for get/delete"))
+                    .put("query", prop("STRING", "Search query for search"))
+                    .put("limit", prop("INTEGER", "Max entries, default 10"))
+            )
+        )
+        .put(
+            function(
+                "study",
+                "Spaced-repetition flashcards and study tracker (SM-2 style, on-device): add (front/back, optional deck/tags), add_many (bulk lines 'front | back' or JSON), list, due (cards due for review), quiz (one due card as a question to ask the user), check (check user's answer against the current card), reveal (show answer), grade (again/hard/good/easy to schedule next review), edit, delete, clear (needs confirm=true), stats, decks. Use for 'flashcard banao', 'quiz lo', 'aaj ka revision karo', 'study stats batao'. After quiz, check the user's answer then grade the card.",
+                JSONObject()
+                    .put("action", prop("STRING", "Action to run", listOf("add", "add_many", "list", "due", "quiz", "check", "reveal", "grade", "edit", "delete", "clear", "stats", "decks")))
+                    .put("front", prop("STRING", "Question/front of card"))
+                    .put("back", prop("STRING", "Answer/back of card"))
+                    .put("cards", prop("STRING", "For add_many: cards separated by lines, each 'front | back', or JSON array"))
+                    .put("deck", prop("STRING", "Deck/subject name"))
+                    .put("tags", prop("STRING", "Comma separated tags"))
+                    .put("id", prop("STRING", "Card id for check/reveal/grade/edit/delete"))
+                    .put("answer", prop("STRING", "User's answer for check"))
+                    .put("grade", prop("STRING", "Review grade: again, hard, good or easy", listOf("again", "hard", "good", "easy")))
+                    .put("query", prop("STRING", "Search query for list or quiz"))
+                    .put("limit", prop("INTEGER", "Max cards to show, default 10"))
+                    .put("due", prop("STRING", "Due filter for list: due, today, all or a date"))
+                    .put("notes", prop("STRING", "Optional notes for add/edit"))
+            )
+        )
+        .put(
+            function(
+                "portfolio",
+                "Stock, mutual fund and crypto portfolio tracker with live prices (on-device): add (symbol/ticker, quantity/qty, avg_price/buy_price, type stock|mutual_fund|crypto, optional name, currency INR/USD, notes), update, remove, list, summary (live prices, current value, P&L), allocation, clear, status. Indian stocks and mutual funds use Yahoo Finance (.NS/.BO) and crypto uses CoinGecko; needs internet for live prices. Use for 'mere portfolio ka summary', 'TCS ke shares add karo', 'kitna profit hua', 'portfolio allocation dikhao'.",
+                JSONObject()
+                    .put("action", prop("STRING", "Action to run", listOf("add", "update", "remove", "list", "summary", "allocation", "clear", "status")))
+                    .put("symbol", prop("STRING", "Ticker/symbol like RELIANCE, TCS, AAPL, BTC, or MF scheme code"))
+                    .put("name", prop("STRING", "Optional display name"))
+                    .put("type", prop("STRING", "Asset type: stock, mutual_fund or crypto; auto-detected if omitted", listOf("stock", "mutual_fund", "crypto")))
+                    .put("quantity", prop("NUMBER", "Quantity/units held (also qty)"))
+                    .put("avg_price", prop("NUMBER", "Average buy price per unit (also buy_price)"))
+                    .put("currency", prop("STRING", "Currency code, default INR for stocks/MF and USD for crypto"))
+                    .put("notes", prop("STRING", "Optional notes"))
+                    .put("id", prop("STRING", "Holding id, symbol or name for update/remove"))
+                    .put("limit", prop("INTEGER", "Max holdings to show, default 20"))
+                    .put("confirm", prop("BOOLEAN", "Required true for clear"))
+            )
+        )
+        .put(
+            function(
+                "travel",
+                "Trip planner, itinerary and packing list (on-device): trips (list all trips), add_trip (name, destination, start/start_date, end/end_date, optional budget, currency, notes), update_trip, delete_trip, trip (show one trip with itinerary and packing), itinerary, add_item (day or date, time, title, location, cost), toggle_item (item_id done/undone), remove_item, packing (list), suggest_packing (auto packing list from destination + days + optional travel_type/style; apply=true default adds items), add_packing (name, qty, category), toggle_packed (item_id), remove_packing, remind (sets an alarm reminder via Nova Reminders using days_before and hour), status. Dates accept ISO yyyy-MM-dd or natural text like '28 Dec 2026'. Use trip=<id or name> to target a trip when multiple exist. Use for 'Goa trip plan banao', 'packing list bana do', 'itinerary me add karo', 'trip ka reminder laga do'.",
+                JSONObject()
+                    .put("action", prop("STRING", "Action to run", listOf("trips", "add_trip", "update_trip", "delete_trip", "trip", "itinerary", "add_item", "toggle_item", "remove_item", "packing", "suggest_packing", "add_packing", "toggle_packed", "remove_packing", "remind", "status")))
+                    .put("trip", prop("STRING", "Trip id or name (for add_trip it can be the trip name)"))
+                    .put("name", prop("STRING", "Trip name, or packing item name for add_packing"))
+                    .put("destination", prop("STRING", "Destination city/place"))
+                    .put("start_date", prop("STRING", "Trip start date (aliases: start, from)"))
+                    .put("end_date", prop("STRING", "Trip end date (aliases: end, to)"))
+                    .put("budget", prop("NUMBER", "Trip budget amount"))
+                    .put("currency", prop("STRING", "Currency code, default INR"))
+                    .put("notes", prop("STRING", "Trip or itinerary item notes"))
+                    .put("day", prop("INTEGER", "Itinerary day number (1 = first day)"))
+                    .put("date", prop("STRING", "Itinerary item date, alternative to day"))
+                    .put("time", prop("STRING", "Itinerary item time like 09:00"))
+                    .put("title", prop("STRING", "Itinerary item title/activity"))
+                    .put("location", prop("STRING", "Itinerary item location"))
+                    .put("cost", prop("NUMBER", "Itinerary item cost"))
+                    .put("item_id", prop("STRING", "Itinerary or packing item id for toggle/remove"))
+                    .put("qty", prop("INTEGER", "Packing item quantity, default 1"))
+                    .put("category", prop("STRING", "Packing category: documents, electronics, clothing, toiletries, health or misc"))
+                    .put("travel_type", prop("STRING", "Optional trip style for packing suggestions like beach, mountain, business, international, winter"))
+                    .put("apply", prop("BOOLEAN", "For suggest_packing: add suggestions to packing list, default true"))
+                    .put("days_before", prop("INTEGER", "For remind: days before start date, 0-30, default 1"))
+                    .put("hour", prop("INTEGER", "For remind: hour of day 0-23, default 9"))
+                    .put("limit", prop("INTEGER", "Max trips to list, default 20"))
+            )
+        )
 
     fun declarations(): JSONArray {
         val all = builtinDeclarations()
@@ -1404,7 +1526,8 @@ object ToolRunner {
         "clipboard_ai", "macro_recorder", "file_manager", "pdf_image_toolkit",
         "screenshot_ai", "share_inbox", "permission_audit", "phishing_scan", "secure_vault",
         "deep_research", "price_tracker", "page_monitor", "rss_digest",
-        "summarize_link", "doc_chat"
+        "summarize_link", "doc_chat",
+        "security_recon", "github", "visual_memory", "study", "portfolio", "travel"
     )
     private val worker: ExecutorService = Executors.newCachedThreadPool()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -1699,6 +1822,30 @@ object ToolRunner {
                 val result = WebResearchTools.command(appContext, name, args)
                 mainHandler.post { callback(result) }
             }
+            "security_recon" -> worker.execute {
+                val result = SecurityReconTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "github" -> worker.execute {
+                val result = GitHubTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "visual_memory" -> worker.execute {
+                val result = VisualMemoryTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "study" -> worker.execute {
+                val result = StudyTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "portfolio" -> worker.execute {
+                val result = PortfolioTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "travel" -> worker.execute {
+                val result = TravelTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
             else -> mainHandler.post { callback(execute(appContext, name, args)) }
         }
     }
@@ -1807,6 +1954,8 @@ object ToolRunner {
             "share_inbox" -> fail("share_inbox must be called asynchronously")
             "deep_research", "price_tracker", "page_monitor", "rss_digest",
             "summarize_link", "doc_chat" -> fail("$name must be called asynchronously")
+            "security_recon", "github", "visual_memory", "study", "portfolio", "travel" ->
+                fail("$name must be called asynchronously")
             "read_sms" -> SmsTool.read(context, args)
             "contacts" -> ContactsTool.search(context, args)
             "add_contact" -> ContactsTool.add(context, args)
