@@ -1999,7 +1999,8 @@ class MainActivity : Activity() {
                     "• Long tasks (up to 50 steps) + checkpoint/resume\n" +
                     "• Self-verification with read-only checks\n" +
                     "• Clarification mode for ambiguous goals\n" +
-                    "• Retry + fallback, parallel research tools\n" +
+                    "• Quick Mode (planning/verify skip, fast flash-lite) + simple-goal fast path\n" +
+                    "• Retry + fallback, parallel read-only tools\n" +
                     "• Multi-turn agent memory\n" +
                     "• Tool confirmation rules (Settings)\n" +
                     "• Scheduled agents + battery/notification triggers\n" +
@@ -3664,6 +3665,14 @@ class MainActivity : Activity() {
             setPadding(0, dp(4), 0, dp(4))
         }
         agentCard.addView(clarifySwitch)
+        val quickSwitch = Switch(this).apply {
+            isChecked = Prefs.agentQuickMode(this@MainActivity)
+            text = "Quick Mode — planning/verification skip, fast flash-lite model"
+            setTextColor(Clean.TEXT)
+            textSize = 13f
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        agentCard.addView(quickSwitch)
         agentCard.addView(label("OPENCODE MODEL (FREE)"))
         val opencodeModelInput = EditText(this).apply {
             hint = Prefs.DEFAULT_OPENCODE_MODEL
@@ -3761,6 +3770,7 @@ class MainActivity : Activity() {
                     .coerceIn(0, timeOptions.size - 1)]
                 val agentVerify = verifySwitch.isChecked
                 val agentClarify = clarifySwitch.isChecked
+                val agentQuick = quickSwitch.isChecked
                 val policyMap = LinkedHashMap<String, String>()
                 for ((tool, sp) in policySpinners) {
                     policyMap[tool] = ToolPolicy.POLICY_LABELS[
@@ -3787,6 +3797,7 @@ class MainActivity : Activity() {
                     .putInt(Prefs.KEY_AGENT_TIME_BUDGET, agentTime)
                     .putBoolean(Prefs.KEY_AGENT_VERIFY, agentVerify)
                     .putBoolean(Prefs.KEY_AGENT_CLARIFY, agentClarify)
+                    .putBoolean(Prefs.KEY_AGENT_QUICK_MODE, agentQuick)
                     .putString(
                         Prefs.KEY_OPENCODE_MODEL,
                         opencodeModelInput.text.toString().trim().ifEmpty { Prefs.DEFAULT_OPENCODE_MODEL }

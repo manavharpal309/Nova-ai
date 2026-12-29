@@ -68,11 +68,6 @@ object AgentEngine {
 
     private val LONG_TOOLS = setOf("build_apk", "termux_run", "opencode", "pc_control")
 
-    private val PARALLEL_SAFE = setOf(
-        "web_search", "web_fetch", "get_weather", "get_news", "live_rates",
-        "translate_text", "daily_briefing", "swarm", "council"
-    )
-
     private val RETRYABLE = setOf(
         "get_weather", "get_news", "web_search", "web_fetch", "live_rates",
         "translate_text", "daily_briefing", "swarm", "council", "screen_vision"
@@ -273,6 +268,7 @@ object AgentEngine {
         val cpState = cp?.optString("state").orEmpty()
 
         val maxSteps = (p.maxSteps ?: Prefs.agentMaxSteps(ctx)).coerceIn(1, 50)
+        val quickMode = Prefs.agentQuickMode(ctx)
         var sessionMaxSteps = maxSteps
         var sessionBudgetMs = Prefs.agentTimeBudgetSec(ctx).coerceIn(30, 600) * 1000L
         var sessionMaxApi = (maxSteps * 2 + 12).coerceAtMost(140)
@@ -402,7 +398,10 @@ object AgentEngine {
         }
 
         // Planning / goal decomposition
-        if (plan.length() == 0) {
+        if (plan.length() == 0 && AgentSpeed.shouldSkipPlanning(goal, quickMode)) {
+            plan.put(JSONObject().put("title", goal.take(200)).put("status", "pending"))
+            saveCp("running")
+        } else if (plan.length() == 0) {
             val planGoal = if (persistedAnswers.isBlank()) {
                 goal
             } else {
@@ -425,12 +424,12 @@ object AgentEngine {
                 null,
                 temperature = 0.3,
                 maxTokens = 1024,
+                modelHint = AgentSpeed.FAST_MODEL_HINT,
                 token = token,
                 primaryKey = apiKey
             )
             if (out.cancelled || token.isCancelled()) return cancelledResult()
             if (out.content != null) {
-                modelHint = out.model ?: modelHint
                 val parsed = GeminiApi.parseLooseJson(GeminiApi.extractText(out.content))
                 val qArr = parsed?.optJSONArray("clarify")
                 val pArr = parsed?.optJSONArray("plan")
@@ -509,7 +508,7 @@ object AgentEngine {
                     agentDecls,
                     temperature = 0.4,
                     maxTokens = 4096,
-                    modelHint = modelHint,
+                    modelHint = AgentSpeed.stepModelHint(quickMode, modelHint),
                     token = token,
                     primaryKey = apiKey
                 )
@@ -546,7 +545,7 @@ object AgentEngine {
 
                 val started = System.currentTimeMillis()
                 val results = arrayOfNulls<JSONObject>(calls.size)
-                val parallel = calls.size > 1 && calls.all { it.first in PARALLEL_SAFE }
+                val parallel = calls.size > 1 && calls.all { AgentSpeed.isParallelSafe(it.first) }
                 if (parallel) {
                     val pool = Executors.newFixedThreadPool(calls.size)
                     val latch = CountDownLatch(calls.size)
@@ -661,7 +660,7 @@ object AgentEngine {
                             JSONArray(),
                             temperature = 0.4,
                             maxTokens = 1024,
-                            modelHint = modelHint,
+                            modelHint = AgentSpeed.stepModelHint(quickMode, modelHint),
                             token = token,
                             primaryKey = apiKey
                         )
@@ -677,11 +676,13 @@ object AgentEngine {
             val pausedByBudget = stopReason == "steps" || stopReason == "time" || stopReason == "api"
             if (pausedByBudget) break
 
-            val canVerify = Prefs.agentVerifyEnabled(ctx) && usedSideEffect &&
+            val canVerify = AgentSpeed.shouldVerify(Prefs.agentVerifyEnabled(ctx), quickMode, usedSideEffect) &&
                 verifyAttempts < 1 && stopReason.isEmpty() && !token.isCancelled()
             if (!canVerify) break
 
-            val verdict = runVerify(ctx, apiKey, goal, plan, trace, finalText, memoryText, token, verifyDecls) {
+            val verdict = runVerify(
+                ctx, apiKey, goal, plan, trace, finalText, memoryText, modelHint, token, verifyDecls
+            ) {
                 apiCalls++
             }
             if (token.isCancelled()) return cancelledResult()
@@ -777,6 +778,7 @@ object AgentEngine {
         trace: JSONArray,
         finalText: String,
         memoryText: String,
+        modelHint: String?,
         token: CancelToken,
         verifyDecls: JSONArray,
         onApiCall: () -> Unit
@@ -807,6 +809,7 @@ object AgentEngine {
                 verifyDecls,
                 temperature = 0.2,
                 maxTokens = 1024,
+                modelHint = AgentSpeed.verificationModelHint(modelHint),
                 token = token,
                 primaryKey = apiKey
             )
@@ -1089,7 +1092,7 @@ object AgentEngine {
             "\n\nYou are now in AUTONOMOUS AGENT MODE. Complete the user's goal step by step using the phone tools until it is fully done. " +
                 "Do not ask the user questions and do not wait for confirmation; make sensible assumptions and proceed. " +
                 "Stay focused on the goal; don't call mood or memory tools unless directly relevant. " +
-                "Call tools one at a time unless several independent research tools are clearly needed together. " +
+                "Call tools one at a time unless several independent read-only tools are clearly needed together. " +
                 "After each tool result, read it carefully and adjust your plan if something fails; try an alternative tool or approach instead of repeating the same failing call. " +
                 "Use update_plan when a plan step is done, skipped or failed. " +
                 "Before claiming success, self-verify: if the task changed the phone, check the result with read-only tools like screen_text, screen_vision, screenshot, list_notes, read_notifications or device_info. " +

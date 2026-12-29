@@ -59,7 +59,11 @@ rm -f "$APK_PATH" "$APK_PATH.idsig" "$META_PATH"
 echo "NOVA_BUILD_STARTED task=$TASK"
 echo "NOVA_BUILD_LOG=$LOG_FILE"
 
-./gradlew "$TASK" --console=plain --stacktrace >"$LOG_FILE" 2>&1
+AAPT2_ARGS=()
+if [ -x "$PREFIX_DIR/bin/aapt2" ]; then
+    AAPT2_ARGS=("-Pandroid.aapt2FromMavenOverride=$PREFIX_DIR/bin/aapt2")
+fi
+./gradlew "$TASK" --console=plain --stacktrace "${AAPT2_ARGS[@]}" >"$LOG_FILE" 2>&1
 GRADLE_RC=$?
 BUILD_END=$(date +%s)
 DURATION=$((BUILD_END - BUILD_START))

@@ -20,6 +20,7 @@ object Prefs {
     const val KEY_AGENT_TIME_BUDGET = "agent_time_budget"
     const val KEY_AGENT_VERIFY = "agent_verify"
     const val KEY_AGENT_CLARIFY = "agent_clarify"
+    const val KEY_AGENT_QUICK_MODE = "agent_quick_mode"
     const val KEY_TOOL_POLICIES = "tool_policies"
     const val KEY_CUSTOM_TOOLS = "custom_tools_json"
     const val KEY_MCP_SERVERS = "mcp_servers_json"
@@ -343,6 +344,9 @@ object Prefs {
 
     fun agentClarifyEnabled(ctx: Context): Boolean =
         get(ctx).getBoolean(KEY_AGENT_CLARIFY, true)
+
+    fun agentQuickMode(ctx: Context): Boolean =
+        get(ctx).getBoolean(KEY_AGENT_QUICK_MODE, false)
 
     fun termuxPermAsked(ctx: Context): Boolean =
         get(ctx).getBoolean(KEY_TERMUX_PERM_ASKED, false)
