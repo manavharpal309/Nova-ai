@@ -22,7 +22,7 @@ Current: **v2.59 (versionCode 160)** — Health Agent + Relationship Follow-up A
 - 2.59: Health Agent (dawai/paani/habits/sleep-workout + weekly health report) + Relationship Follow-up Agent (birthdays, follow-ups, promises, stale contacts)
 
 ## Phase 0 — Base mazboot (abhi)
-- [ ] Nova 2.36 install + verify; purane APK delete (~750MB free)
+- [x] Nova 2.59 install + verify; purane APK delete (sirf latest APK rakha, ~400MB free)
 - [x] Nova defaults: agent steps 50, time budget 600s, DeepSeek sub-agent ON (agar key hai)
 - [x] Backup/export: prefs, memory, yaadein; restore test
 - [ ] Crash/battery/startup audit (Diagnostics screen, logcat) — 2.57 se daily Device Health check
