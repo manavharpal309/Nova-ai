@@ -102,6 +102,8 @@ class MainActivity : Activity() {
     private lateinit var yaadeinPage: YaadeinPage
     private lateinit var scanPage: ScanPage
     private lateinit var settingsUi: SettingsUi
+    private lateinit var onboardingUi: OnboardingUi
+    private var onboardingFromSettings = false
     private lateinit var overlayHost: FrameLayout
     private lateinit var homeView: View
     private lateinit var scanView: View
@@ -555,6 +557,11 @@ class MainActivity : Activity() {
             setStatus("STANDBY")
         }
         refreshDiag()
+        if (OnboardingCore.shouldShow(Prefs.onboardingDone(this), Prefs.apiKey(this).isNotBlank())) {
+            showOnboarding()
+        } else if (!Prefs.onboardingDone(this)) {
+            Prefs.setOnboardingDone(this, true)
+        }
     }
 
     override fun onPause() {
@@ -581,6 +588,7 @@ class MainActivity : Activity() {
         }
         if (::homePage.isInitialized) homePage.refresh()
         if (::scanPage.isInitialized) scanPage.onResume()
+        if (::onboardingUi.isInitialized) onboardingUi.refreshPermissions()
         maybeAskTermuxPermission()
         handleWakeExtras(intent)
         if (pendingWidgetAction != null) consumePendingWidgetAction()
@@ -974,6 +982,13 @@ class MainActivity : Activity() {
         drawer = NovaDrawer(this, root) { action -> handleDrawerAction(action) }
 
         settingsUi = SettingsUi(this, settingsHost)
+        onboardingUi = OnboardingUi(
+            this,
+            onRequestMic = { ensureMicPermission() },
+            onRequestNotifications = { ensureNotificationPermission() },
+            onRequestBattery = { requestBatteryExemption() },
+            onFinish = { finishOnboarding() }
+        )
         updateStartButton(userWantsSession)
         selectTab(0)
         return root
@@ -1567,6 +1582,7 @@ class MainActivity : Activity() {
         }
         override fun settingsOpenHistory() = showHistoryPage()
         override fun settingsOpenAgent() = showAgentPage()
+        override fun settingsOpenOnboarding() = showOnboarding(fromSettings = true)
         override fun settingsPermission(kind: String) {
             when (kind) {
                 "termux" -> ensureTermuxPermission()
@@ -1606,6 +1622,16 @@ class MainActivity : Activity() {
             return
         }
         if (::overlayHost.isInitialized && overlayHost.visibility == View.VISIBLE) {
+            if (overlayKind == "onboarding") {
+                if (::onboardingUi.isInitialized && onboardingUi.onBack()) return
+                if (onboardingFromSettings) {
+                    closeOverlay()
+                    return
+                }
+                @Suppress("DEPRECATION")
+                super.onBackPressed()
+                return
+            }
             if (overlayKind == "settings" && overlayCategory != null) {
                 overlayCategory = null
                 showSettingsPage()
@@ -2197,9 +2223,11 @@ class MainActivity : Activity() {
                 toast("Photos/Media permission chahiye gallery ke liye")
             }
         }
+        if (::onboardingUi.isInitialized) onboardingUi.refreshPermissions()
     }
 
     private fun maybeAskTermuxPermission() {
+        if (overlayKind == "onboarding") return
         if (TermuxTool.isInstalled(this) && !TermuxTool.hasPermission(this) && !Prefs.termuxPermAsked(this)) {
             Prefs.setTermuxPermAsked(this, true)
             ensureTermuxPermission()
@@ -3044,6 +3072,26 @@ class MainActivity : Activity() {
 
     private fun openSettingsUi() {
         if (::settingsUi.isInitialized) showSettingsPage() else showSettings()
+    }
+
+    private fun showOnboarding(fromSettings: Boolean = false) {
+        if (!::onboardingUi.isInitialized) return
+        onboardingFromSettings = fromSettings
+        showOverlay("onboarding", onboardingUi.view())
+    }
+
+    private fun finishOnboarding() {
+        Prefs.setOnboardingDone(this, true)
+        onboardingFromSettings = false
+        closeOverlay()
+        if (Prefs.apiKey(this).isNotBlank()) {
+            Diag.resolve(this, "Setup")
+            setStatus("STANDBY")
+        }
+        refreshDiag()
+        if (::homePage.isInitialized) homePage.refresh()
+        toast("Nova taiyaar hai, Boss")
+        if (Prefs.apiKey(this).isNotBlank() && Prefs.wakeEnabled(this)) maybeStartWake()
     }
 
     private fun showSettings() {

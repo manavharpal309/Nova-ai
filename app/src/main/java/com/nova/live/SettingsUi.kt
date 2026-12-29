@@ -29,6 +29,7 @@ interface SettingsHost {
     fun settingsRequestCallRole()
     fun settingsOpenHistory()
     fun settingsOpenAgent()
+    fun settingsOpenOnboarding()
     fun settingsPermission(kind: String)
     fun settingsReloadAvatar()
     fun settingsToast(msg: String)
@@ -1825,6 +1826,10 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
         box.addView(updateCard)
 
         val card1 = card(6)
+        card1.addView(actionRow("sparkles", NovaUi.accent, "Setup Wizard", "Onboarding, persona, API key aur permissions dobara chalao", {
+            host.settingsOpenOnboarding()
+        }))
+        card1.addView(NovaUi.hRule(activity))
         card1.addView(actionRow("history", NovaUi.accent, "History", "Purani baaton ka record", {
             host.settingsOpenHistory()
         }))
