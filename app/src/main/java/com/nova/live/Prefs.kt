@@ -99,6 +99,7 @@ object Prefs {
     private const val KEY_TERMUX_PERM_ASKED = "termux_perm_asked"
     private const val KEY_WAKE_LANG_FOR = "wake_lang_for"
     private const val KEY_WAKE_LANG_RESOLVED = "wake_lang_resolved"
+    const val KEY_ONBOARDING_DONE = "onboarding_done"
 
     const val DEFAULT_VOICE = "Kore"
     const val DEFAULT_PERSONA = "nova"
@@ -332,10 +333,10 @@ object Prefs {
         get(ctx).getBoolean(KEY_BARGE_IN, true)
 
     fun agentMaxSteps(ctx: Context): Int =
-        get(ctx).getInt(KEY_AGENT_MAX_STEPS, 20).coerceIn(1, 50)
+        get(ctx).getInt(KEY_AGENT_MAX_STEPS, 50).coerceIn(1, 50)
 
     fun agentTimeBudgetSec(ctx: Context): Int =
-        get(ctx).getInt(KEY_AGENT_TIME_BUDGET, 150).coerceIn(30, 600)
+        get(ctx).getInt(KEY_AGENT_TIME_BUDGET, 600).coerceIn(30, 600)
 
     fun agentVerifyEnabled(ctx: Context): Boolean =
         get(ctx).getBoolean(KEY_AGENT_VERIFY, true)
@@ -606,4 +607,11 @@ object Prefs {
 
     fun voiceGuardianSensitivity(ctx: Context): Int =
         get(ctx).getInt(KEY_VOICE_GUARDIAN_SENSITIVITY, 1).coerceIn(0, 2)
+
+    fun onboardingDone(ctx: Context): Boolean =
+        get(ctx).getBoolean(KEY_ONBOARDING_DONE, false)
+
+    fun setOnboardingDone(ctx: Context, done: Boolean) {
+        get(ctx).edit().putBoolean(KEY_ONBOARDING_DONE, done).apply()
+    }
 }
