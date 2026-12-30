@@ -71,6 +71,8 @@ class HomePage(
     private var sceneView: FrameLayout? = null
     private var sceneBaseHeight = 0
     private var fixedContentHeight = 0
+    private var pageActive = true
+    private var scrolledAway = false
 
     fun view(): View {
         rootScroll = ScrollView(activity).apply {
@@ -103,6 +105,13 @@ class HomePage(
             setPadding(dp(16), dp(6), dp(16), dp(14))
         }
         rootScroll.addView(content)
+        rootScroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            val away = scrollY > dp(210)
+            if (away != scrolledAway) {
+                scrolledAway = away
+                syncAvatarPlayback()
+            }
+        }
 
         // ---------- hero scene: greeting + energy pill + 3D avatar ----------
         val scene = FrameLayout(activity).apply {
@@ -532,6 +541,16 @@ class HomePage(
             ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         return InfoCard(root, iconView, body)
+    }
+
+    fun setVisible(active: Boolean) {
+        if (pageActive == active) return
+        pageActive = active
+        syncAvatarPlayback()
+    }
+
+    private fun syncAvatarPlayback() {
+        avatar.setPaused(!pageActive || scrolledAway)
     }
 
     fun refresh() {

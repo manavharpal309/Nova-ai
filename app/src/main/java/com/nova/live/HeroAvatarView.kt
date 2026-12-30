@@ -1,6 +1,7 @@
 package com.nova.live
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Color
 import android.os.SystemClock
@@ -23,6 +24,7 @@ import kotlin.math.hypot
 class HeroAvatarView(context: Context) : FrameLayout(context) {
 
     val fallback: AnimeAvatarView = AnimeAvatarView(context)
+    private val appContext = context.applicationContext
     var onTap: (() -> Unit)? = null
 
     @Volatile
@@ -98,13 +100,31 @@ class HeroAvatarView(context: Context) : FrameLayout(context) {
 
     fun reloadStyle() {
         fallback.reloadStyle()
+        pushLook()
     }
 
     fun setPaused(value: Boolean) {
         if (paused == value) return
         paused = value
         syncFallback()
-        pushPaused(value)
+        if (!pageReady || !stageOk) {
+            pushPaused(value)
+            return
+        }
+        try {
+            if (value) {
+                pushPaused(true)
+                web?.onPause()
+            } else {
+                web?.onResume()
+                pushPaused(false)
+                pushState(stateValue)
+                pushMood(moodValue)
+                pushPersona(persona)
+                pushLook()
+            }
+        } catch (_: Throwable) {
+        }
     }
 
     private fun syncFallback() {
@@ -167,6 +187,7 @@ class HeroAvatarView(context: Context) : FrameLayout(context) {
                         pushState(stateValue)
                         pushMood(moodValue)
                         pushPersona(persona)
+                        pushLook()
                         pushPaused(paused)
                     }
                 }
@@ -217,6 +238,25 @@ class HeroAvatarView(context: Context) : FrameLayout(context) {
         }
     }
 
+    private fun jsString(value: String): String =
+        value.replace("\\", "\\\\").replace("'", "\\'")
+
+    private fun pushLook() {
+        if (!pageReady) return
+        val look = AvatarLookCore.resolve(
+            Prefs.avatarOutfit(appContext),
+            Prefs.avatarHair(appContext),
+            Prefs.avatarEyes(appContext)
+        )
+        try {
+            web?.evaluateJavascript(
+                "window.novaSetLook && window.novaSetLook('${jsString(look.outfitColor)}','${jsString(look.hairColor)}','${jsString(look.eyeColor)}')",
+                null
+            )
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun pushPaused(value: Boolean) {
         if (!pageReady) return
         try {
@@ -251,6 +291,14 @@ class HeroAvatarView(context: Context) : FrameLayout(context) {
             micValue.coerceIn(0f, 1f).toString() + "," + voiceValue.coerceIn(0f, 1f).toString()
 
         @JavascriptInterface
+        fun lowPower(): Boolean =
+            try {
+                (appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
+            } catch (_: Throwable) {
+                false
+            }
+
+        @JavascriptInterface
         fun ready() {
             post {
                 if (web == null) return@post
@@ -266,6 +314,7 @@ class HeroAvatarView(context: Context) : FrameLayout(context) {
                 pushState(stateValue)
                 pushMood(moodValue)
                 pushPersona(persona)
+                pushLook()
                 pushPaused(paused)
             }
         }

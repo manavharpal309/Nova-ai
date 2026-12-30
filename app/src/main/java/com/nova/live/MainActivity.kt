@@ -575,7 +575,7 @@ class MainActivity : Activity() {
         resumed = false
         ConfirmBus.handler = null
         main.removeCallbacks(healthTick)
-        orb.setPaused(true)
+        updateAvatarPlayback()
         if (::scanPage.isInitialized) scanPage.onPause()
     }
 
@@ -598,7 +598,7 @@ class MainActivity : Activity() {
             }
         }
         wakeFailed = false
-        orb.setPaused(false)
+        updateAvatarPlayback()
         if (VoiceGuardian.awayArmed(this) && !VoiceGuardianService.running) {
             VoiceGuardianService.start(this)
         }
@@ -1211,6 +1211,13 @@ class MainActivity : Activity() {
             3 -> yaadeinPage.refresh()
         }
         refreshNav()
+        updateAvatarPlayback()
+    }
+
+    private fun updateAvatarPlayback() {
+        if (!::homePage.isInitialized) return
+        val overlayOpen = ::overlayHost.isInitialized && overlayHost.visibility == View.VISIBLE
+        homePage.setVisible(resumed && activeTab == 0 && !overlayOpen)
     }
 
     private fun refreshNav() {
@@ -1260,6 +1267,7 @@ class MainActivity : Activity() {
             overlayHost.visibility = View.GONE
             overlayHost.removeAllViews()
         }
+        updateAvatarPlayback()
     }
 
     private fun showOverlay(kind: String, view: View) {
@@ -1268,6 +1276,7 @@ class MainActivity : Activity() {
         overlayHost.addView(view, pageFrame())
         overlayHost.visibility = View.VISIBLE
         overlayHost.elevation = dp(6).toFloat()
+        updateAvatarPlayback()
     }
 
     private fun overlayShell(title: String, subtitle: String?, onBack: () -> Unit, content: View): View {

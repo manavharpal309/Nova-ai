@@ -3,9 +3,9 @@
 Goal: Nova ko reliable personal AI companion + phone agent banane ke liye step-by-step ProMax.
 Constraint: sirf phone (3.7GB RAM, 8 core, ~7.3GB free storage, no PC, no root).
 Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par install + test, phir OTA sync.
-Current: **v2.64 (versionCode 165)** — Phase 1 finish: wake word battery saver + adaptive live audio latency.
+Current: **v2.65 (versionCode 166)** — Phase 3: 3D avatar looks (outfit/hair/eyes wired) + HomePage render performance.
 
-## Shipped (2.37 → 2.64)
+## Shipped (2.37 → 2.65)
 - 2.38: compact tool guide + smart tool loading (speed fix)
 - 2.39–2.42: Morning Briefing, Routine Scheduler, Night Review, Notification Triage agents
 - 2.43: Communication pack (notification intelligence, smart reply, email agent, call screening, Telegram/Discord, voice note transcriber)
@@ -25,6 +25,7 @@ Current: **v2.64 (versionCode 165)** — Phase 1 finish: wake word battery saver
 - 2.62: Phase 0 audit (startup timing, battery/temp/thermal, crash count in Diagnostics) + wake word Hinglish variants tuning (nowa/nauva/नोव्हा etc.)
 - 2.63: Live voice quality (Noise Guard toggle ab actually wired: hardware NS + software mic gate; Hinglish live-call prompt style)
 - 2.64: Phase 1 finish — wake word battery saver (quiet chunks skip + Vosk idle reset) + live audio latency (240ms adaptive prebuffer, 600ms max, clean-turn shrink, Diagnostics me buffer ms)
+- 2.65: Phase 3 — 3D avatar look colors (outfit/hair/eyes prefs wired to 3D model) + HomePage performance (avatar pauses on hidden tab, overlay, scroll-away, app pause; low-RAM WebGL profile)
 
 ## Phase 0 — Base mazboot (abhi)
 - [x] Nova 2.59 install + verify; purane APK delete (sirf latest APK rakha, ~400MB free)
@@ -46,9 +47,9 @@ Current: **v2.64 (versionCode 165)** — Phase 1 finish: wake word battery saver
 - [x] Proactive engine: useful routines/reminders/notifications, no spam
 
 ## Phase 3 — 3D Nova presence
-- [ ] Current character ka 3D look: rigged stylized 3D humanoid ya 2.5D layered puppet (depth/parallax)
-- [ ] Blink, lip-sync, hand wave, moods, outfits, persona looks (Nova / Pro / Rogue)
-- [ ] HomePage performance on phone (WebView/Three.js memory)
+- [x] Current character ka 3D look: rigged stylized 3D humanoid ya 2.5D layered puppet (depth/parallax) — rigged RPM 3D model + looks wired (2.65)
+- [x] Blink, lip-sync, hand wave, moods, outfits, persona looks (Nova / Pro / Rogue) — 3D stage + 2.65 outfit/hair/eye looks
+- [x] HomePage performance on phone (WebView/Three.js memory) — 2.65 render pause hidden/scroll/overlay + low-RAM WebGL profile
 
 ## Phase 4 — Super agent / automation
 - [ ] Device automation via Accessibility/Termux; WhatsApp/SMS/call auto-reply reliability

@@ -44,13 +44,18 @@
   var T = window.THREE;
   if (!T || !window.NOVA_AVATAR_B64) { reportFailed(); return; }
 
+  var lowPowerDevice = false;
+  try {
+    if (bridge && bridge.lowPower) lowPowerDevice = !!bridge.lowPower();
+  } catch (e) { lowPowerDevice = false; }
+
   var renderer = null;
   try {
     renderer = new T.WebGLRenderer({
       canvas: canvas,
       alpha: true,
-      antialias: true,
-      powerPreference: 'high-performance'
+      antialias: !lowPowerDevice,
+      powerPreference: lowPowerDevice ? 'default' : 'high-performance'
     });
   } catch (e) { renderer = null; }
   if (!renderer || !renderer.getContext()) { reportFailed(); return; }
@@ -82,7 +87,7 @@
     return target;
   }
 
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setPixelRatio(lowPowerDevice ? 1 : Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.setClearColor(0x000000, 0);
 
   var scene = new T.Scene();
@@ -300,7 +305,29 @@
 
   var AV_SCALE = 3.6, AV_BASE_Y = -3.85;
   var avatarModel = null, avatarReady = false;
+  var lookMats = { outfit: [], hair: [], eye: [] };
+  var lookColors = { outfit: '#C4B5FD', hair: '#8FA3D9', eyes: '#A78BFA' };
   var bones = {}, boneRest = {}, boneAxes = {};
+  function applyLookColors() {
+    if (!avatarReady) return;
+    var oc = null, hc = null, ec = null;
+    try { oc = new T.Color(lookColors.outfit); } catch (e) { oc = new T.Color('#C4B5FD'); }
+    try { hc = new T.Color(lookColors.hair); } catch (e) { hc = new T.Color('#8FA3D9'); }
+    try { ec = new T.Color(lookColors.eyes); } catch (e) { ec = new T.Color('#A78BFA'); }
+    var i;
+    for (i = 0; i < lookMats.outfit.length; i++) {
+      lookMats.outfit[i].color.copy(oc);
+      lookMats.outfit[i].needsUpdate = true;
+    }
+    for (i = 0; i < lookMats.hair.length; i++) {
+      lookMats.hair[i].color.copy(hc);
+      lookMats.hair[i].needsUpdate = true;
+    }
+    for (i = 0; i < lookMats.eye.length; i++) {
+      lookMats.eye[i].color.copy(ec);
+      lookMats.eye[i].needsUpdate = true;
+    }
+  }
   var BONE_NAMES = ['Head', 'Neck', 'Spine', 'Spine1', 'Spine2', 'Hips', 'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm', 'LeftHand', 'RightHand', 'LeftShoulder', 'RightShoulder'];
   var morphSets = [];
 
@@ -381,6 +408,13 @@
         if (o.morphTargetDictionary && o.morphTargetInfluences) morphSets.push(o);
         var m = o.material;
         if (m) {
+          if (mn === 'Wolf3D_Outfit_Top' || mn === 'Wolf3D_Outfit_Bottom' || mn === 'Wolf3D_Outfit_Footwear') {
+            lookMats.outfit.push(m);
+          } else if (mn === 'Wolf3D_Hair') {
+            lookMats.hair.push(m);
+          } else if (mn === 'Wolf3D_Eye') {
+            lookMats.eye.push(m);
+          }
           if (mn === 'Wolf3D_Hair') { m.roughness = 0.5; m.metalness = 0.0; }
           else if (mn === 'Wolf3D_Skin' || mn === 'Wolf3D_Body') {
             if (m.roughness !== undefined) m.roughness = Math.min(0.72, m.roughness);
@@ -417,6 +451,7 @@
     hero.add(root);
     avatarModel = root;
     avatarReady = true;
+    applyLookColors();
   }
 
   var _bq = new T.Quaternion();
@@ -915,6 +950,12 @@
     if (np !== 'pro' && np !== 'rogue') np = 'nova';
     persona = np;
     PAL = np === 'pro' ? PAL_PRO : (np === 'rogue' ? PAL_ROGUE : PAL_NOVA);
+  };
+  window.novaSetLook = function (outfitHex, hairHex, eyeHex) {
+    if (outfitHex) lookColors.outfit = String(outfitHex);
+    if (hairHex) lookColors.hair = String(hairHex);
+    if (eyeHex) lookColors.eyes = String(eyeHex);
+    applyLookColors();
   };
   window.novaSetPaused = function (p) {
     paused = !!p;
