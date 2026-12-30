@@ -3,9 +3,9 @@
 Goal: Nova ko reliable personal AI companion + phone agent banane ke liye step-by-step ProMax.
 Constraint: sirf phone (3.7GB RAM, 8 core, ~7.3GB free storage, no PC, no root).
 Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par install + test, phir OTA sync.
-Current: **v2.65 (versionCode 166)** — Phase 3: 3D avatar looks (outfit/hair/eyes wired) + HomePage render performance.
+Current: **v2.66 (versionCode 167)** — Phase 4: Call auto-reply (known contacts busy par reject + SMS, 10 min cooldown) + auto_reply tool calls_on/calls_off.
 
-## Shipped (2.37 → 2.65)
+## Shipped (2.37 → 2.66)
 - 2.38: compact tool guide + smart tool loading (speed fix)
 - 2.39–2.42: Morning Briefing, Routine Scheduler, Night Review, Notification Triage agents
 - 2.43: Communication pack (notification intelligence, smart reply, email agent, call screening, Telegram/Discord, voice note transcriber)
@@ -26,6 +26,7 @@ Current: **v2.65 (versionCode 166)** — Phase 3: 3D avatar looks (outfit/hair/e
 - 2.63: Live voice quality (Noise Guard toggle ab actually wired: hardware NS + software mic gate; Hinglish live-call prompt style)
 - 2.64: Phase 1 finish — wake word battery saver (quiet chunks skip + Vosk idle reset) + live audio latency (240ms adaptive prebuffer, 600ms max, clean-turn shrink, Diagnostics me buffer ms)
 - 2.65: Phase 3 — 3D avatar look colors (outfit/hair/eyes prefs wired to 3D model) + HomePage performance (avatar pauses on hidden tab, overlay, scroll-away, app pause; low-RAM WebGL profile)
+- 2.66: Phase 4 — Call auto-reply: busy mode me known contacts ka call reject + auto-reply SMS (rate-limit 10 min/number), Settings toggle, auto_reply tool calls_on/calls_off + status
 
 ## Phase 0 — Base mazboot (abhi)
 - [x] Nova 2.59 install + verify; purane APK delete (sirf latest APK rakha, ~400MB free)
@@ -52,7 +53,7 @@ Current: **v2.65 (versionCode 166)** — Phase 3: 3D avatar looks (outfit/hair/e
 - [x] HomePage performance on phone (WebView/Three.js memory) — 2.65 render pause hidden/scroll/overlay + low-RAM WebGL profile
 
 ## Phase 4 — Super agent / automation
-- [ ] Device automation via Accessibility/Termux; WhatsApp/SMS/call auto-reply reliability
+- [x] Device automation via Accessibility/Termux; WhatsApp/SMS/call auto-reply reliability — call auto-reply 2.66
 - [ ] Smart home, health, expenses, PC control polish
 - [ ] Custom tools/MCP, SubAgent/Swarm quality; risky actions par confirmation
 - [ ] Screen vision/camera actions

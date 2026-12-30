@@ -1123,9 +1123,9 @@ object NovaTools {
         .put(
             function(
                 "auto_reply",
-                "Configure Nova's automatic busy reply for incoming WhatsApp and SMS notifications. action=status shows mode, message and last auto-reply; action=on enables auto-reply always; action=dnd enables only during Do Not Disturb; action=off disables; action=message with message changes the auto-reply text. Needs Notification access. Use for 'auto reply on karo', 'busy reply set karo', 'auto reply band karo'.",
+                "Configure Nova's automatic busy reply for incoming WhatsApp/SMS notifications and calls. action=status shows mode, message and last auto-reply; action=on enables auto-reply always; action=dnd enables only during Do Not Disturb; action=off disables; action=message with message changes the auto-reply text; action=calls_on also rejects known contacts' calls and sends them the auto-reply by SMS; action=calls_off disables call auto-reply. Needs Notification access; call auto-reply also needs Call Screening role and SMS send permission. Use for 'auto reply on karo', 'busy reply set karo', 'call auto reply on karo', 'auto reply band karo'.",
                 JSONObject()
-                    .put("action", prop("STRING", "status, on, dnd, off or message, default status", listOf("status", "on", "dnd", "off", "message")))
+                    .put("action", prop("STRING", "status, on, dnd, off, message, calls_on or calls_off, default status", listOf("status", "on", "dnd", "off", "message", "calls_on", "calls_off")))
                     .put("message", prop("STRING", "New auto-reply message text for action=message"))
             )
         )

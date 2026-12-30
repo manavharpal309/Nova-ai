@@ -1543,7 +1543,7 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
         box.addView(expCard)
 
         val autoReplyCard = card(12)
-        autoReplyCard.addView(textTitle("Auto-Reply (WhatsApp & SMS)"))
+        autoReplyCard.addView(textTitle("Auto-Reply (WhatsApp, SMS & Calls)"))
         autoReplyCard.addView(textDesc("Busy hone par incoming WhatsApp/SMS notification ka auto reply. Off = band, DND Only = sirf Do Not Disturb me, Always = har message par. Har sender ko 10 min me ek hi reply jata hai. Notification access zaroori hai."))
         var replyMode = Prefs.autoReplyMode(activity)
         autoReplyCard.addView(selectableChips(
@@ -1564,6 +1564,16 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
         autoReplyCard.addView(NovaUi.hRule(activity).apply { setPadding(0, dp(8), 0, dp(8)) })
         autoReplyCard.addView(actionRow("bell", NovaUi.amber, "Notification access", if (NovaNotificationListenerService.isEnabled(activity)) "On hai — auto-reply active rahega" else "Off hai — yahan tap karke on karo", {
             host.settingsPermission("notifications")
+        }))
+        autoReplyCard.addView(NovaUi.hRule(activity))
+        autoReplyCard.addView(toggle(
+            "Known contacts ke calls bhi auto-reply karo",
+            "Busy mode me known contact ka call reject hoga aur wahi auto-reply SMS chala jayega. Har number ko 10 min me ek reply. Call Screening role aur SMS send permission zaroori hai.",
+            Prefs.KEY_AUTO_REPLY_CALLS,
+            false
+        ))
+        autoReplyCard.addView(actionRow("phone", NovaUi.green, "SMS send & Call Screening", "Calls auto-reply aur screening ke liye permission/role", {
+            host.settingsPermission("phone")
         }))
         autoReplyCard.addView(NovaUi.hRule(activity))
         val replyMsgField = plainField("Auto-reply message", Prefs.autoReplyMessage(activity))
