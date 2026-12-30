@@ -66,6 +66,11 @@ class AudioEngine(
     private var bargeHoldUntil = 0L
     @Volatile
     private var flushEpoch = 0
+    @Volatile
+    private var noiseGuard = true
+    @Volatile
+    private var suppressor: NoiseSuppressor? = null
+    private var gate = VoiceGateCore.State()
     private var recordThread: Thread? = null
     private var playThread: Thread? = null
     @Volatile private var record: AudioRecord? = null
@@ -80,6 +85,7 @@ class AudioEngine(
         if (!running.compareAndSet(false, true)) return
         gateUntil = 0L
         bargeHoldUntil = 0L
+        gate = VoiceGateCore.State()
         startRecording()
         startPlayback()
     }
@@ -157,6 +163,15 @@ class AudioEngine(
             bargeFrames = 0
             bargeActive = false
         }
+    }
+
+    fun setNoiseGuard(enabled: Boolean) {
+        noiseGuard = enabled
+        try {
+            suppressor?.enabled = enabled
+        } catch (_: Exception) {
+        }
+        if (!enabled) gate = VoiceGateCore.State()
     }
 
     fun setBoost(value: Float) {
@@ -291,9 +306,10 @@ class AudioEngine(
                 } catch (_: Exception) {
                 }
                 try {
-                    if (NoiseSuppressor.isAvailable()) {
+                    if (noiseGuard && NoiseSuppressor.isAvailable()) {
                         ns = NoiseSuppressor.create(rec.audioSessionId)
                         ns?.enabled = true
+                        suppressor = ns
                     }
                 } catch (_: Exception) {
                 }
@@ -377,6 +393,16 @@ class AudioEngine(
                         } else if (inEchoTail) {
                             onMicLevel(0f)
                             onMicChunk(silent)
+                        } else if (noiseGuard) {
+                            val decision = VoiceGateCore.decide(level, now, gate)
+                            gate = decision.state
+                            if (decision.forward) {
+                                onMicLevel(level)
+                                onMicChunk(chunk)
+                            } else {
+                                onMicLevel(0f)
+                                onMicChunk(silent)
+                            }
                         } else {
                             onMicLevel(level)
                             onMicChunk(chunk)
@@ -410,6 +436,7 @@ class AudioEngine(
                     ns?.release()
                 } catch (_: Exception) {
                 }
+                if (suppressor === ns) suppressor = null
                 record = null
                 if (running.get()) sleepQuietly(300L)
             }

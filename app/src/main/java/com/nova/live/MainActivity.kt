@@ -2778,13 +2778,14 @@ class MainActivity : Activity() {
             "\n\n" + MemoryStore.promptBlock(this, sessionToolQuery) +
             (if (agentMem.isNotBlank()) "\n\n" + agentMem else "") +
             "\n\nCurrent date and time: " + now
+        val livePrompt = VoicePromptCore.withVoiceStyle(prompt)
         val guarded = CurrentLiveListener()
         val model = LiveSession.MODELS[liveModelIndex.coerceIn(0, LiveSession.MODELS.size - 1)]
         val s = LiveSession(
             apiKey,
             voice,
             language,
-            prompt,
+            livePrompt,
             guarded,
             onProblem = { msg ->
                 if (session === guarded.owner) Diag.report(this@MainActivity, "Connection", msg)
@@ -2838,6 +2839,7 @@ class MainActivity : Activity() {
             }
         )
         engine.setBoost(1.2f)
+        engine.setNoiseGuard(Prefs.noiseGuard(this))
         engine.setBargeInEnabled(Prefs.bargeInEnabled(this))
         audio = engine
         return engine
