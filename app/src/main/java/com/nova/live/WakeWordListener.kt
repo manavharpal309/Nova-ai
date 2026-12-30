@@ -35,10 +35,11 @@ class WakeWordListener(
 
         private val WAKE_TOKENS = setOf(
             "nova", "novaa", "novaaa", "noova", "noba", "novha", "novah",
-            "novva", "novar", "nobar"
+            "novva", "novar", "nobar", "nowa", "nowaa", "novoa", "nauva",
+            "navva"
         )
         private val WORD_REGEX = Regex("[\\p{L}\\p{N}]+")
-        private val DEVANAGARI_WAKE = Regex("नोवा|नोव|नोबा|नोब")
+        private val DEVANAGARI_WAKE = Regex("नोवा|नोव्हा|नोव|नोबा|नोब")
 
         fun matchWake(text: String, wakeWord: String = "nova", sensitivity: Int = 1): String? {
             val target = wakeWord.trim().lowercase(Locale.ROOT).ifEmpty { "nova" }

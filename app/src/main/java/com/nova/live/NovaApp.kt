@@ -2,10 +2,12 @@ package com.nova.live
 
 import android.app.Application
 import android.content.Context
+import android.os.SystemClock
 
 class NovaApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        processStartElapsed = SystemClock.elapsedRealtime()
         appContext = applicationContext
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
@@ -20,6 +22,10 @@ class NovaApp : Application() {
     companion object {
         @Volatile
         var appContext: Context? = null
+            private set
+
+        @Volatile
+        var processStartElapsed: Long = 0L
             private set
     }
 }

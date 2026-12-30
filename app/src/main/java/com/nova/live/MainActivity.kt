@@ -10,6 +10,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
@@ -25,11 +26,13 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.InputType
 import android.util.TypedValue
@@ -157,6 +160,7 @@ class MainActivity : Activity() {
     private var userBubble: TextView? = null
     private var modelBubble: TextView? = null
     private var resumed = false
+    private var startupRecorded = false
     private var wakeFailed = false
     private var wakeToastShown = false
     private var pendingWake = false
@@ -578,6 +582,16 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        if (!startupRecorded) {
+            startupRecorded = true
+            val base = NovaApp.processStartElapsed
+            if (base > 0L) {
+                try {
+                    Diag.recordStartup(this, SystemClock.elapsedRealtime() - base)
+                } catch (_: Throwable) {
+                }
+            }
+        }
         ConfirmBus.handler = { tool, summary, callback ->
             main.post {
                 if (isFinishing || isDestroyed) callback(false) else showToolConfirm(tool, summary, callback)
@@ -3982,6 +3996,10 @@ class MainActivity : Activity() {
             )
             appendLine("VOICE: ${Prefs.get(this@MainActivity).getString(Prefs.KEY_LANG, Prefs.DEFAULT_LANG)} / ${Prefs.get(this@MainActivity).getString(Prefs.KEY_VOICE, Prefs.DEFAULT_VOICE)}")
             appendLine("MODEL: ${LiveSession.MODELS[liveModelIndex.coerceIn(0, LiveSession.MODELS.size - 1)].removePrefix("models/")}")
+            appendLine("STARTUP: ${Diag.startupSummary(this@MainActivity)}")
+            batteryAuditLine().takeIf { it.isNotBlank() }?.let { appendLine("BATTERY: $it") }
+            val crashes = Diag.crashCount(this@MainActivity)
+            if (crashes > 0) appendLine("CRASHES: $crashes recorded")
             appendLine()
             if (issues.isEmpty()) {
                 append("Koi problem record nahi hai. Sab theek chal raha hai.")
@@ -4003,6 +4021,31 @@ class MainActivity : Activity() {
                 refreshDiag()
             }
             .show()
+    }
+
+    private fun batteryAuditLine(): String {
+        return try {
+            val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+            val pct = if (level >= 0 && scale > 0) level * 100 / scale else -1
+            val status = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == BatteryManager.BATTERY_STATUS_FULL
+            val rawTemp = battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE) ?: Int.MIN_VALUE
+            val temp = if (rawTemp > 0) rawTemp / 10f else null
+            val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.currentThermalStatus ?: -1
+            } else {
+                -1
+            }
+            val summary = AuditCore.batterySummary(pct, charging, temp)
+            val thermalText = if (thermal >= 0) " · thermal ${AuditCore.thermalLabel(thermal)}" else ""
+            val verdict = AuditCore.batteryVerdict(pct, charging, temp)?.let { " — $it" }.orEmpty()
+            summary + thermalText + verdict
+        } catch (_: Throwable) {
+            ""
+        }
     }
 
     private fun copyToClipboard(text: String) {

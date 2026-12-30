@@ -3,9 +3,9 @@
 Goal: Nova ko reliable personal AI companion + phone agent banane ke liye step-by-step ProMax.
 Constraint: sirf phone (3.7GB RAM, 8 core, ~7.3GB free storage, no PC, no root).
 Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par install + test, phir OTA sync.
-Current: **v2.61 (versionCode 162)** — LlmRouter upgrade (task-aware routing, free fallback models, usage/cost guard).
+Current: **v2.62 (versionCode 163)** — Phase 0 audit (startup/battery/thermal/crash diagnostics) + Hinglish wake word tuning.
 
-## Shipped (2.37 → 2.61)
+## Shipped (2.37 → 2.62)
 - 2.38: compact tool guide + smart tool loading (speed fix)
 - 2.39–2.42: Morning Briefing, Routine Scheduler, Night Review, Notification Triage agents
 - 2.43: Communication pack (notification intelligence, smart reply, email agent, call screening, Telegram/Discord, voice note transcriber)
@@ -22,18 +22,19 @@ Current: **v2.61 (versionCode 162)** — LlmRouter upgrade (task-aware routing, 
 - 2.59: Health Agent (dawai/paani/habits/sleep-workout + weekly health report) + Relationship Follow-up Agent (birthdays, follow-ups, promises, stale contacts)
 - 2.60: Memory 2.0 (typed memories: person/preference/routine/event/feeling/promise/fact/episode/summary; keyword auto-recall, dedupe, pruning, digests, export/import)
 - 2.61: LlmRouter upgrade (agent tasks DeepSeek-first, text/vision Gemini-first, free OpenRouter fallback, free-only mode + daily paid token budget guard)
+- 2.62: Phase 0 audit (startup timing, battery/temp/thermal, crash count in Diagnostics) + wake word Hinglish variants tuning (nowa/nauva/नोव्हा etc.)
 
 ## Phase 0 — Base mazboot (abhi)
 - [x] Nova 2.59 install + verify; purane APK delete (sirf latest APK rakha, ~400MB free)
 - [x] Nova defaults: agent steps 50, time budget 600s, DeepSeek sub-agent ON (agar key hai)
 - [x] Backup/export: prefs, memory, yaadein; restore test
-- [ ] Crash/battery/startup audit (Diagnostics screen, logcat) — 2.57 se daily Device Health check
+- [x] Crash/battery/startup audit (Diagnostics screen, logcat) — 2.57 se daily Device Health check; 2.62 me startup/battery/thermal/crash diagnostics add
 - [x] GitHub repo + Actions cloud build (optional): APK cloud me bane, phone par sirf download/install
 
 ## Phase 1 — Voice & Guardian (top priority)
 - [x] Voice Guardian: real-device tuning (owner 3-5 samples, Hindi/English, media/video filter, lock reliability)
 - [x] Away Mode: warning -> lock flow, 3 strikes/20s, cancel on owner voice — test on device
-- [ ] Wake word: accuracy + battery (Vosk), custom wake word tuning
+- [ ] Wake word: accuracy + battery (Vosk), custom wake word tuning — 2.62 me Hinglish variants tuned; battery part pending
 - [ ] Live voice: barge-in, background noise, Hinglish STT/TTS quality, response latency
 
 ## Phase 2 — Intelligence (Pro level)

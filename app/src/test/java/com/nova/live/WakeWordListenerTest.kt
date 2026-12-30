@@ -25,6 +25,16 @@ class WakeWordListenerTest {
     }
 
     @Test
+    fun detectsHinglishWakeVariants() {
+        assertEquals("kya haal hai", WakeWordListener.matchWake("nowa kya haal hai"))
+        assertEquals("bajao", WakeWordListener.matchWake("नोव्हा bajao"))
+        assertEquals("chalo", WakeWordListener.matchWake("Hey Nauva, chalo"))
+        assertEquals("sunao", WakeWordListener.matchWake("no wa sunao"))
+        assertTrue(WakeWordListener.matchesWake("NOVOA"))
+        assertNull(WakeWordListener.matchWake("no way please"))
+    }
+
+    @Test
     fun ignoresUnrelatedSpeech() {
         assertNull(WakeWordListener.matchWake("hello there"))
         assertNull(WakeWordListener.matchWake("November rain"))

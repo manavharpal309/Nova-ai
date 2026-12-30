@@ -15,6 +15,9 @@ object Diag {
     private const val PREFS = "nova_diag"
     private const val KEY_ISSUES = "issues_v1"
     private const val KEY_CRASH = "last_crash"
+    private const val KEY_CRASH_COUNT = "crash_count"
+    private const val KEY_STARTUP = "startup_ms_v1"
+    private const val KEY_STARTUP_LAST = "startup_last_ms"
     private const val MAX_ISSUES = 40
     private const val MAX_MESSAGE = 260
 
@@ -88,9 +91,11 @@ object Diag {
             } catch (_: Throwable) {
             }
             synchronized(lock) {
-                app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                    .edit()
+                val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val count = prefs.getInt(KEY_CRASH_COUNT, 0) + 1
+                prefs.edit()
                     .putString(KEY_CRASH, text)
+                    .putInt(KEY_CRASH_COUNT, count)
                     .commit()
             }
         } catch (_: Throwable) {
@@ -104,6 +109,45 @@ object Diag {
             val text = prefs.getString(KEY_CRASH, null) ?: return null
             prefs.edit().remove(KEY_CRASH).apply()
             return text
+        }
+    }
+
+    fun crashCount(context: Context): Int {
+        val app = context.applicationContext ?: context
+        synchronized(lock) {
+            return app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getInt(KEY_CRASH_COUNT, 0)
+        }
+    }
+
+    fun recordStartup(context: Context, ms: Long) {
+        if (ms <= 0L) return
+        val app = context.applicationContext ?: context
+        try {
+            synchronized(lock) {
+                val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val csv = AuditCore.appendStartup(prefs.getString(KEY_STARTUP, null), ms)
+                prefs.edit()
+                    .putString(KEY_STARTUP, csv)
+                    .putLong(KEY_STARTUP_LAST, ms)
+                    .apply()
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun startupSummary(context: Context): String {
+        val app = context.applicationContext ?: context
+        return try {
+            synchronized(lock) {
+                val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                AuditCore.startupSummary(
+                    prefs.getString(KEY_STARTUP, null),
+                    prefs.getLong(KEY_STARTUP_LAST, 0L)
+                )
+            }
+        } catch (_: Throwable) {
+            "no data"
         }
     }
 
