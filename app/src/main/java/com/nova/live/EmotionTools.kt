@@ -75,12 +75,6 @@ object EmotionTools {
     }
 
     fun memory(context: Context, args: JSONObject): JSONObject {
-        return MemoryStore.run(
-            context,
-            args.optString("action"),
-            args.optString("text"),
-            args.optString("kind"),
-            args.optString("query")
-        )
+        return MemoryStore.run(context, args)
     }
 }

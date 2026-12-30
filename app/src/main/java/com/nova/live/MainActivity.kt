@@ -2761,7 +2761,7 @@ class MainActivity : Activity() {
         val agentMem = AgentEngine.memoryBlock(this)
         val prompt = Prefs.personaPrompt(this) + "\n\n" + basePrompt + "\n\n" + Prefs.TOOL_GUIDE +
             "\n\n" + EmotionStore.promptBlock(this) +
-            "\n\n" + MemoryStore.promptBlock(this) +
+            "\n\n" + MemoryStore.promptBlock(this, sessionToolQuery) +
             (if (agentMem.isNotBlank()) "\n\n" + agentMem else "") +
             "\n\nCurrent date and time: " + now
         val guarded = CurrentLiveListener()

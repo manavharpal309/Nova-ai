@@ -279,7 +279,10 @@ object AgentEngine {
         val runStart = System.currentTimeMillis()
         var sessionSteps = 0
         var apiCalls = 0
-        val memoryText = memoryBlock(ctx)
+        val memoryText = listOf(
+            MemoryStore.promptBlock(ctx, goal),
+            memoryBlock(ctx)
+        ).filter { it.isNotBlank() }.joinToString("\n\n")
         var agentDecls = agentDeclarations(goal)
         val verifyDecls = verifyDeclarations()
 

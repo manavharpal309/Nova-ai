@@ -128,25 +128,40 @@ object MemorySyncTool {
         if (root.optString("format") != "nova-backup") {
             throw IllegalArgumentException("Ye Nova backup nahi hai (format missing)")
         }
-        val currentMems = MemoryStore.all(ctx).toMutableList()
-        val memSeen = currentMems.map { it.optString("text").trim().lowercase(Locale.ROOT) }.toHashSet()
-        var memAdded = 0
+        val nowMs = System.currentTimeMillis()
+        val existingEntries = MemoryStore.all(ctx).map {
+            MemoryCore.Entry(
+                it.optString("text", ""),
+                MemoryCore.kindOf(it.optString("kind", "fact")),
+                it.optLong("at", 0L)
+            )
+        }
+        val incomingMems = mutableListOf<MemoryCore.Entry>()
         val mems = root.optJSONArray("memories") ?: JSONArray()
         for (i in 0 until mems.length()) {
             val o = mems.optJSONObject(i) ?: continue
             val text = o.optString("text").trim()
             if (text.isEmpty()) continue
-            if (!memSeen.add(text.lowercase(Locale.ROOT))) continue
-            val kind = o.optString("kind", "fact").trim().lowercase(Locale.ROOT)
-                .let { if (it in MemoryStore.KINDS) it else "fact" }
-            currentMems.add(
-                JSONObject().put("text", text.take(300)).put("kind", kind)
-                    .put("at", o.optLong("at", System.currentTimeMillis()))
+            val at = o.optLong("at", 0L).let { if (it > 0L) it else nowMs }
+            incomingMems.add(
+                MemoryCore.Entry(
+                    text,
+                    MemoryCore.kindOf(o.optString("kind", "fact")),
+                    at
+                )
             )
-            memAdded++
         }
+        val (mergedMems, memAdded) = MemoryCore.merge(existingEntries, incomingMems)
+        val keptMems = MemoryCore.prune(mergedMems, nowMs)
         val memOut = JSONArray()
-        currentMems.takeLast(60).forEach { memOut.put(it) }
+        keptMems.forEach { e ->
+            memOut.put(
+                JSONObject()
+                    .put("text", e.text.take(MemoryCore.maxTextFor(e.kind)))
+                    .put("kind", MemoryCore.kindOf(e.kind))
+                    .put("at", if (e.at > 0L) e.at else nowMs)
+            )
+        }
         ctx.getSharedPreferences("nova_memory", Context.MODE_PRIVATE).edit()
             .putString("items", memOut.toString()).apply()
 

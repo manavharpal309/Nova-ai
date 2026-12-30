@@ -88,7 +88,7 @@ class YaadeinPage(
 
         // Mere baare me
         val about = card("Mere baare me", "user", NovaUi.blue)
-        about.addView(cardSub("Personal info, pasand, routine aur promises jo Nova ne yaad rakhe."))
+        about.addView(cardSub("Personal info, pasand, routines, episodes, summaries aur promises jo Nova ne yaad rakhe."))
         if (memories.isEmpty()) {
             about.addView(emptyText("Abhi kuch yaad nahi hai.\nChat me bolo — \"Yaad rakho: mera favourite colour blue hai\"."))
         } else {
@@ -252,6 +252,8 @@ class YaadeinPage(
             "event" -> NovaUi.amber
             "feeling" -> NovaUi.pink
             "promise" -> NovaUi.green
+            "episode" -> NovaUi.sky
+            "summary" -> NovaUi.violet
             else -> NovaUi.sky
         }
         top.addView(TextView(activity).apply {

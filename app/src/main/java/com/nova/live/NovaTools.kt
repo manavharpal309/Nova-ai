@@ -874,12 +874,14 @@ object NovaTools {
         .put(
             function(
                 "memory",
-                "Long-term personal memory about the user. action=add saves an important detail the user shares (name, age, likes/dislikes, family, friends, routines, promises, important events, feelings, dreams). action=list recalls all memories. action=forget removes matching memories. action=clear wipes all memories only when the user explicitly asks to forget everything. Use proactively whenever the user shares something personal.",
+                "Long-term personal memory about the user. action=add saves an important detail the user shares (name, age, likes/dislikes, family, friends, routines, promises, important events, feelings, dreams, facts, preferences, episodes). action=list recalls all memories. action=recall with query auto-recalls the most relevant memories for a topic/person. action=summarize saves a memory summary of the last N days (optional days, default 7). action=forget removes matching memories. action=clear wipes all memories only when the user explicitly asks to forget everything. action=export returns memories as JSON. action=import with data (JSON from export) merges memories. Use proactively whenever the user shares something personal; use kind=episode for past events/conversations and kind=summary for summaries.",
                 JSONObject()
-                    .put("action", prop("STRING", "add, list, forget or clear; default list", listOf("add", "list", "forget", "clear")))
+                    .put("action", prop("STRING", "add, list, recall, summarize, forget, clear, export or import; default list", listOf("add", "list", "recall", "summarize", "forget", "clear", "export", "import")))
                     .put("text", prop("STRING", "For add: the memory to save, written clearly, e.g. 'User ka naam Rahul hai'"))
-                    .put("kind", prop("STRING", "For add: category, default fact", listOf("person", "preference", "routine", "event", "feeling", "promise", "fact")))
-                    .put("query", prop("STRING", "For forget: words to match the memory to remove")),
+                    .put("kind", prop("STRING", "For add: category, default fact", MemoryStore.KINDS))
+                    .put("query", prop("STRING", "For recall/search: topic words; for forget: words to match the memory to remove"))
+                    .put("days", prop("INTEGER", "For summarize: how many days back, 1 to 90, default 7"))
+                    .put("data", prop("STRING", "For import: JSON exported by memory action=export")),
                 listOf("action")
             )
         )
@@ -1677,7 +1679,7 @@ object ToolRunner {
         "location", "scan_qr", "screen_time", "send_whatsapp",
         "read_file", "list_files", "email", "health_data", "expenses",
         "pc_control", "smart_home", "memory_sync", "auto_reply", "birthdays",
-        "habits", "doc_scan", "voice_guardian", "generate_image",
+        "habits", "doc_scan", "voice_guardian", "generate_image", "memory",
         "clipboard_ai", "macro_recorder", "file_manager", "pdf_image_toolkit",
         "screenshot_ai", "share_inbox", "permission_audit", "phishing_scan", "secure_vault",
         "deep_research", "price_tracker", "page_monitor", "rss_digest",
@@ -1811,6 +1813,10 @@ object ToolRunner {
             }
             "voice_note_transcribe" -> worker.execute {
                 val result = VoiceNoteTranscriber.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "memory" -> worker.execute {
+                val result = EmotionTools.memory(appContext, args)
                 mainHandler.post { callback(result) }
             }
             "web_fetch" -> worker.execute {
