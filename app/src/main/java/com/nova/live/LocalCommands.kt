@@ -55,8 +55,26 @@ object LocalCommands {
     )
 
     fun tryHandle(context: Context, input: String, onReply: (String) -> Unit): Boolean {
-        val action = parse(input) ?: return false
         val appCtx = context.applicationContext
+        val personaCmd = UltronCore.personaCommand(input)
+        if (personaCmd == "on" ||
+            (personaCmd == "off" && Prefs.persona(appCtx).id == UltronCore.PERSONA_ID)
+        ) {
+            val action = Action(
+                "persona",
+                JSONObject()
+                    .put("action", "set")
+                    .put("persona", if (personaCmd == "on") UltronCore.PERSONA_ID else "nova")
+            )
+            runAction(appCtx, action, onReply)
+            return true
+        }
+        val action = parse(input) ?: return false
+        runAction(appCtx, action, onReply)
+        return true
+    }
+
+    private fun runAction(appCtx: Context, action: Action, onReply: (String) -> Unit) {
         worker.execute {
             val result = try {
                 ToolRunner.execute(appCtx, action.tool, action.args)
@@ -70,7 +88,6 @@ object LocalCommands {
             }
             main.post { onReply(reply) }
         }
-        return true
     }
 
     private fun parse(rawInput: String): Action? {

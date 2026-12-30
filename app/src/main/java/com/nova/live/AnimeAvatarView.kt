@@ -180,11 +180,119 @@ class AnimeAvatarView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         try {
+            if (persona == UltronCore.PERSONA_ID) {
+                drawUltronOrb(canvas)
+                return
+            }
             val hero = heroBitmap
             if (hero != null) drawHero(canvas, hero) else drawAvatar(canvas)
         } catch (t: Throwable) {
             android.util.Log.e("NovaAvatar", "anime avatar draw failed", t)
         }
+    }
+
+    private fun drawUltronOrb(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val now = SystemClock.uptimeMillis() / 1000.0
+        val t = now.toFloat()
+        val cx = w / 2f
+        val cy = h * 0.50f
+        val level = when (state) {
+            OrbView.State.LISTENING -> micLevel
+            OrbView.State.SPEAKING -> voiceLevel
+            else -> 0f
+        }.coerceIn(0f, 1f)
+        val accent = Theme.orbAccent()
+        val deep = Theme.orbDeep()
+        val base = min(w, h) * 0.27f
+        val pulse = 1f + 0.035f * sin(t * 2.4f) + level * 0.05f
+
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        val haloR = base * (3.0f + level * 0.5f)
+        p.shader = RadialGradient(
+            cx, cy, haloR,
+            intArrayOf(
+                Clay.withAlpha(accent, 110),
+                Clay.withAlpha(accent, 42),
+                Clay.withAlpha(deep, 16),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.35f, 0.68f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, haloR, p)
+        p.shader = null
+
+        p.style = Paint.Style.STROKE
+        p.strokeCap = Paint.Cap.ROUND
+        for (i in 0 until 3) {
+            val rr = base * (1.42f + i * 0.26f)
+            val tilt = 0.28f + i * 0.2f
+            val spin = t * (0.45f + i * 0.22f) * (if (i % 2 == 0) 1f else -1f) * 57.3f
+            p.strokeWidth = maxOf(1.6f, base * 0.035f)
+            p.color = Clay.withAlpha(if (i == 1) deep else accent, (150 - i * 28).coerceAtLeast(50))
+            canvas.save()
+            canvas.rotate(spin % 360f, cx, cy)
+            canvas.scale(1f, tilt, cx, cy)
+            canvas.drawCircle(cx, cy, rr, p)
+            canvas.restore()
+        }
+
+        val coreR = base * pulse
+        val core = Paint(Paint.ANTI_ALIAS_FLAG)
+        core.style = Paint.Style.FILL
+        core.shader = RadialGradient(
+            cx - coreR * 0.28f, cy - coreR * 0.32f, coreR * 1.35f,
+            intArrayOf(
+                Color.parseColor("#FFF4F4"),
+                clayMix(accent, Color.WHITE, 0.45f),
+                accent,
+                deep,
+                Color.parseColor("#1A0204")
+            ),
+            floatArrayOf(0f, 0.18f, 0.48f, 0.82f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, coreR, core)
+        core.shader = null
+
+        val rim = Paint(Paint.ANTI_ALIAS_FLAG)
+        rim.style = Paint.Style.STROKE
+        rim.strokeWidth = maxOf(1.4f, base * 0.03f)
+        rim.color = Clay.withAlpha(Color.parseColor("#FFD7D7"), 120)
+        canvas.drawCircle(cx, cy, coreR * 0.96f, rim)
+
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG)
+        dot.style = Paint.Style.FILL
+        dot.color = Color.parseColor("#FFECEC")
+        for (i in 0 until 3) {
+            val rr = base * (1.42f + i * 0.26f)
+            val tilt = 0.28f + i * 0.2f
+            val a = t * (0.8f + i * 0.25f) * (if (i % 2 == 0) 1f else -1f) + i * 2.1f
+            val ex = cx + cos(a) * rr
+            val ey = cy + sin(a) * rr * tilt
+            dot.color = Clay.withAlpha(if (i == 1) Color.parseColor("#FFD0D0") else accent, 230)
+            canvas.drawCircle(ex, ey, base * (0.085f + 0.02f * sin(t * 3f + i)), dot)
+        }
+
+        p.style = Paint.Style.FILL
+        p.color = Color.parseColor("#FF5A5A")
+        p.alpha = 60
+        canvas.drawCircle(cx, cy + base * 0.22f, base * 0.42f, p)
+    }
+
+    private fun clayMix(a: Int, b: Int, f: Float): Int {
+        val t = f.coerceIn(0f, 1f)
+        val ia = Color.argb(
+            (Color.alpha(a) + (Color.alpha(b) - Color.alpha(a)) * t).toInt(),
+            (Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt(),
+            (Color.green(a) + (Color.green(b) - Color.green(a)) * t).toInt(),
+            (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt()
+        )
+        return ia
     }
 
     private fun drawHero(canvas: Canvas, bmp: Bitmap) {

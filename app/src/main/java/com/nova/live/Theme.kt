@@ -173,6 +173,16 @@ object Theme {
             c("#2F7DF6"), c("#6FA8FF"), c("#3D6EBA"), c("#1B55B8"),
             c("#121E33"), c("#5F7089"), c("#E0455F"),
             true
+        ),
+        ThemePalette(
+            "ultron", "Ultron",
+            "Crimson core — kaala carbon, laal roshni aur steel edges.",
+            c("#070406"), c("#1A0A0C"), c("#030203"),
+            c("#150A0C"), c("#241013"), c("#0C0506"), c("#110809"),
+            c("#5C1B22"), c("#361318"),
+            c("#FF2D3D"), c("#FF6B75"), c("#FF9AA2"), c("#B00F22"),
+            c("#FFF2F2"), c("#B99A9E"), c("#FF5C5C"),
+            false
         )
     )
 
@@ -183,13 +193,15 @@ object Theme {
         OrbPalette("neon", "Neon", c("#FF2D78"), c("#A8124E")),
         OrbPalette("toxic", "Toxic", c("#54FF8A"), c("#0E8F45")),
         OrbPalette("ultron_blue", "Ultron Blue", c("#5C7CFF"), c("#1E2BA8")),
+        OrbPalette("ultron_red", "Ultron Red", c("#FF3B3B"), c("#7A0C14")),
         OrbPalette("void", "Void", c("#C45CFF"), c("#5A1DA8"))
     )
 
     val ORB_STYLES: List<OrbStyle> = listOf(
         OrbStyle("nova2047", "Nova 2047 (Default)"),
         OrbStyle("reactor", "Pulse Reactor"),
-        OrbStyle("swarm", "Particle Swarm")
+        OrbStyle("swarm", "Particle Swarm"),
+        OrbStyle("ultron_core", "Ultron Core (Orb)")
     )
 
     @Volatile

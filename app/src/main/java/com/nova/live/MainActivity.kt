@@ -161,6 +161,7 @@ class MainActivity : Activity() {
     private var modelBubble: TextView? = null
     private var resumed = false
     private var startupRecorded = false
+    private var appliedThemeId: String = ""
     private var wakeFailed = false
     private var wakeToastShown = false
     private var pendingWake = false
@@ -530,6 +531,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Theme.load(this)
+        appliedThemeId = Theme.palette.id
         Prefs.normalizeLanguage(this)
         applyWindowTheme()
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -545,6 +547,14 @@ class MainActivity : Activity() {
             main.post {
                 if (isDestroyed) return@post
                 if (::homePage.isInitialized) homePage.applyPersona()
+                val newTheme = Theme.palette.id
+                if (newTheme != appliedThemeId && !userWantsSession && overlayKind != "onboarding") {
+                    appliedThemeId = newTheme
+                    try {
+                        recreate()
+                    } catch (_: Throwable) {
+                    }
+                }
             }
         }
         registerTalkShortcut()
@@ -3199,6 +3209,14 @@ class MainActivity : Activity() {
         refreshDiag()
         if (::homePage.isInitialized) homePage.refresh()
         toast("Nova taiyaar hai, Boss")
+        if (Theme.palette.id != appliedThemeId) {
+            appliedThemeId = Theme.palette.id
+            try {
+                recreate()
+                return
+            } catch (_: Throwable) {
+            }
+        }
         if (Prefs.apiKey(this).isNotBlank() && Prefs.wakeEnabled(this)) maybeStartWake()
     }
 
@@ -3914,6 +3932,7 @@ class MainActivity : Activity() {
                         if (promptText.isEmpty()) Prefs.DEFAULT_PROMPT else promptText
                     )
                     .apply()
+                UltronLook.applyForPersona(this, chosenPersona.id)
                 if (::homePage.isInitialized) homePage.applyPersona()
                 dialog.dismiss()
                 lastAgentRev = -1

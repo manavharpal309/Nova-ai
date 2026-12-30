@@ -63,6 +63,7 @@ object EmotionTools {
                     Prefs.setPersona(context, p.id)
                     val note = if (p.id == "nova") "Warm girlfriend companion mode."
                     else if (p.id == "pro") "Sharp professional executive mode."
+                    else if (p.id == "ultron") "Ultron mode ON — crimson orb, Ultron theme and phone-control Pilot active."
                     else "Bold edgy attitude mode."
                     ok(
                         "Persona switched to ${p.name} (${p.tagline}); avatar look is updated now and default voice is ${p.voice}. $note " +

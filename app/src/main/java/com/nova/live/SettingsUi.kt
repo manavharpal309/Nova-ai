@@ -516,7 +516,8 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
             }
         }
         previewCard.addView(TextView(activity).apply {
-            text = if (glassPreview) "NOVA · GLASS AVATAR" else "AVATAR PREVIEW"
+            text = if (previewPersona.id == UltronCore.PERSONA_ID) "ULTRON · CORE"
+            else if (glassPreview) "NOVA · GLASS AVATAR" else "AVATAR PREVIEW"
             setTextColor(NovaUi.accent)
             textSize = 10.5f
             typeface = NovaUi.inter(activity, 700)

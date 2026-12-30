@@ -19,6 +19,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.animation.LinearInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -57,6 +58,7 @@ class HomePage(
     private val main = Handler(Looper.getMainLooper())
 
     private lateinit var greetSmall: TextView
+    private lateinit var ultronBadge: LinearLayout
     private lateinit var dateDay: TextView
     private lateinit var dateFull: TextView
     private lateinit var moodTitle: TextView
@@ -152,6 +154,26 @@ class HomePage(
             letterSpacing = -0.01f
             includeFontPadding = false
         }
+        ultronBadge = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(0, 0, 0, dp(2))
+        }
+        ultronBadge.addView(ImageView(activity).apply {
+            setImageResource(R.drawable.ic_ultron_logo)
+            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22))
+        })
+        ultronBadge.addView(TextView(activity).apply {
+            text = "ULTRON"
+            setTextColor(Color.parseColor("#FF5A66"))
+            textSize = 11.5f
+            typeface = NovaUi.inter(activity, 700)
+            letterSpacing = 0.18f
+            includeFontPadding = false
+            setPadding(dp(6), 0, 0, 0)
+        })
+        greetCol.addView(ultronBadge)
         greetCol.addView(greetSmall)
         val nameFrame = FrameLayout(activity).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -577,7 +599,11 @@ class HomePage(
         avatar.fallback.persona = p.id
         avatar.persona = p.id
         if (avatar.fallback.heroAsset != p.asset) avatar.fallback.heroAsset = p.asset
+        if (::ultronBadge.isInitialized) {
+            ultronBadge.visibility = if (p.id == UltronCore.PERSONA_ID) View.VISIBLE else View.GONE
+        }
         avatar.invalidate()
+        avatar.reloadStyle()
     }
 
     private fun applyMoodState(st: EmotionStore.State) {

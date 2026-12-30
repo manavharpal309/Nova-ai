@@ -65,6 +65,7 @@
   var PAL_NOVA = [0x2fd8ff, 0x2b6bff, 0x8a5bff, 0xff6fc8];
   var PAL_PRO = [0x59d8ff, 0x7fb3ff, 0xc7e6ff, 0x4f8cff];
   var PAL_ROGUE = [0xff4f74, 0xff7a45, 0x9a5bff, 0xff3d9a];
+  var PAL_ULTRON = [0xff2d3d, 0xff6b30, 0xb30020, 0xff1744];
   var PAL = PAL_NOVA;
   var persona = 'nova';
   var tmpA = new T.Color();
@@ -289,6 +290,56 @@
   var hero = new T.Group();
   scene.add(hero);
 
+  /* ---------- Ultron crimson orb (shown in Ultron persona) ---------- */
+  var ultronOrb = new T.Group();
+  ultronOrb.visible = false;
+  scene.add(ultronOrb);
+  var ultronCoreMat = new T.MeshStandardMaterial({
+    color: 0x4a0308, emissive: 0xff1e2e, emissiveIntensity: 2.2,
+    roughness: 0.24, metalness: 0.42
+  });
+  var ultronCore = new T.Mesh(new T.SphereGeometry(0.95, 44, 44), ultronCoreMat);
+  ultronOrb.add(ultronCore);
+  var ultronInnerMat = new T.MeshBasicMaterial({
+    color: 0xffd7da, transparent: true, opacity: 0.92,
+    blending: T.AdditiveBlending, depthWrite: false
+  });
+  var ultronInner = new T.Mesh(new T.SphereGeometry(0.56, 28, 28), ultronInnerMat);
+  ultronInner.position.set(-0.16, 0.14, 0.62);
+  ultronOrb.add(ultronInner);
+  var orbGlowMat = new T.SpriteMaterial({
+    map: haloTex, color: 0xff2d3d, transparent: true, opacity: 0.9,
+    blending: T.AdditiveBlending, depthWrite: false
+  });
+  var orbGlow = new T.Sprite(orbGlowMat);
+  orbGlow.scale.set(4.9, 4.9, 1);
+  ultronOrb.add(orbGlow);
+  var orbRings = [];
+  for (var ori = 0; ori < 3; ori++) {
+    var orbRingMat = new T.MeshBasicMaterial({
+      color: ori === 1 ? 0xff6b75 : 0xff2d3d,
+      transparent: true, opacity: 0.85 - ori * 0.16,
+      blending: T.AdditiveBlending, depthWrite: false
+    });
+    var orbRing = new T.Mesh(new T.TorusGeometry(1.32 + ori * 0.30, 0.024 + ori * 0.006, 12, 84), orbRingMat);
+    orbRing.rotation.x = Math.PI / 2 + (ori - 1) * 0.55;
+    orbRing.rotation.y = ori * 0.7;
+    orbRings.push(orbRing);
+    ultronOrb.add(orbRing);
+  }
+  var orbNodes = [];
+  for (var oni = 0; oni < 6; oni++) {
+    var orbNodeMat = new T.MeshBasicMaterial({
+      color: oni % 2 === 0 ? 0xffd0d0 : 0xff2d3d,
+      transparent: true, opacity: 0.9,
+      blending: T.AdditiveBlending, depthWrite: false
+    });
+    var orbNode = new T.Mesh(new T.SphereGeometry(0.07, 10, 10), orbNodeMat);
+    orbNodes.push({ mesh: orbNode, radius: 1.36 + (oni % 3) * 0.30, speed: 0.7 + oni * 0.18, phase: oni * 1.05 });
+    ultronOrb.add(orbNode);
+  }
+  var ultronMode = false;
+
   scene.add(new T.HemisphereLight(0xbfd0ff, 0x2b1a4d, 0.60));
   var keyLight = new T.DirectionalLight(0xfff3e6, 0.76);
   keyLight.position.set(1.7, 2.8, 3.6);
@@ -451,6 +502,7 @@
     hero.add(root);
     avatarModel = root;
     avatarReady = true;
+    hero.visible = persona !== 'ultron';
     applyLookColors();
   }
 
@@ -833,7 +885,31 @@
     portal2.mat.color.copy(stateColor);
     fillLight.color.copy(stateColor);
 
-    if (avatarReady) {
+    if (ultronMode) {
+      ultronOrb.visible = true;
+      hero.visible = false;
+      var upulse = 1 + level * 0.10 + tapBoost * 0.14 + Math.sin(t * 2.4) * 0.035;
+      ultronOrb.scale.set(upulse, upulse, upulse);
+      ultronOrb.position.y = Math.sin(t * 1.25) * 0.08 + level * 0.05;
+      ultronOrb.rotation.y = Math.sin(t * 0.5) * 0.25 + tiltX * 0.35;
+      ultronOrb.rotation.x = -tiltY * 0.15;
+      ultronCoreMat.emissive.copy(stateColor);
+      ultronCoreMat.emissiveIntensity = 1.7 + level * 1.6 + 0.45 * Math.sin(t * 3.1);
+      ultronInnerMat.opacity = 0.7 + 0.25 * Math.sin(t * 2.7) + level * 0.2;
+      orbGlowMat.opacity = 0.68 + 0.18 * Math.sin(t * 1.9) + level * 0.25 + tapBoost * 0.2;
+      for (var oi = 0; oi < orbRings.length; oi++) {
+        var ring = orbRings[oi];
+        ring.rotation.z = t * (0.35 + oi * 0.22) * (oi % 2 === 0 ? 1 : -1);
+        ring.material.opacity = 0.62 + 0.22 * Math.sin(t * 1.6 + oi) + level * 0.2;
+      }
+      for (var ni = 0; ni < orbNodes.length; ni++) {
+        var nd = orbNodes[ni];
+        var na = t * nd.speed + nd.phase;
+        nd.mesh.position.set(Math.cos(na) * nd.radius, Math.sin(na * 1.3) * 0.42, Math.sin(na) * nd.radius * 0.55);
+      }
+    }
+
+    if (avatarReady && !ultronMode) {
       hero.position.y = Math.sin(t * 1.15) * 0.045 + level * 0.045 + tapBoost * 0.04;
       hero.rotation.y = Math.sin(t * 0.55) * 0.04 + tiltX * 0.20;
       hero.rotation.x = -tiltY * 0.07;
@@ -924,7 +1000,7 @@
       pollLevels(now);
       animate(dt, now);
       renderer.render(scene, camera);
-      if (avatarReady && !readySent) reportReady();
+      if ((avatarReady || ultronMode) && !readySent) reportReady();
     } catch (e) {
       reportFailed();
     }
@@ -947,9 +1023,13 @@
   };
   window.novaSetPersona = function (p) {
     var np = String(p || 'nova').toLowerCase();
-    if (np !== 'pro' && np !== 'rogue') np = 'nova';
+    if (np !== 'pro' && np !== 'rogue' && np !== 'ultron') np = 'nova';
     persona = np;
-    PAL = np === 'pro' ? PAL_PRO : (np === 'rogue' ? PAL_ROGUE : PAL_NOVA);
+    PAL = np === 'pro' ? PAL_PRO : (np === 'rogue' ? PAL_ROGUE : (np === 'ultron' ? PAL_ULTRON : PAL_NOVA));
+    ultronMode = np === 'ultron';
+    if (ultronOrb) ultronOrb.visible = ultronMode;
+    if (avatarReady) hero.visible = !ultronMode;
+    if (ultronMode) reportReady();
   };
   window.novaSetLook = function (outfitHex, hairHex, eyeHex) {
     if (outfitHex) lookColors.outfit = String(outfitHex);

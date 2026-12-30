@@ -293,6 +293,15 @@
                 android:value="Draggable Nova overlay shortcut bubble" />
         </service>
 
+        <service
+            android:name=".UltronPilotStopService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Ultron Pilot STOP overlay and notification while screen automation is active" />
+        </service>
+
         <receiver
             android:name=".AgentAlarmReceiver"
             android:enabled="true"

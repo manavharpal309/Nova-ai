@@ -22,10 +22,13 @@ object ToolSelector {
         "deep_research", "price_tracker", "page_monitor", "rss_digest", "summarize_link", "doc_chat",
         "security_recon", "github", "visual_memory", "study", "portfolio", "travel",
         "relationship", "media_cast", "plugin_store", "medication",
-        "location"
+        "location",
+        "pilot"
     )
 
     private val GROUPS: List<Pair<Regex, Set<String>>> = listOf(
+        Regex("""\b(ultron|pilot|screen control|phone control|screen par tap|screen pe tap|auto(mate)?\s*(?:tap|click|scroll|type)|screen chalao|phone chalao)\b""") to
+            setOf("pilot", "tap", "type_text", "swipe", "screen_text", "persona"),
         Regex("""\b(email|e-mail|mail|inbox|gmail|follow[- ]?up)\b""") to setOf("email", "email_agent"),
         Regex("""\b(notification intelligence|notification digest|notifications?.*(?:summary|digest)|(?:summary|digest).*notifications?|important notifications?)\b""") to
             setOf("notification_intelligence", "notification_triage"),

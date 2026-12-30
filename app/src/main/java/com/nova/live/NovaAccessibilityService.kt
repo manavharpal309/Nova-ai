@@ -59,6 +59,10 @@ class NovaAccessibilityService : AccessibilityService() {
             MacroTool.onAccessibilityEvent(applicationContext, event)
         } catch (_: Throwable) {
         }
+        try {
+            UltronPilot.onAccessibilityEvent(applicationContext, event)
+        } catch (_: Throwable) {
+        }
     }
 
     override fun onInterrupt() {}
@@ -208,6 +212,70 @@ class NovaAccessibilityService : AccessibilityService() {
             findEditable(child)?.let { return it }
         }
         return null
+    }
+
+    fun currentPackage(): String? {
+        return try {
+            rootInActiveWindow?.packageName?.toString()
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun labelAt(x: Float, y: Float): String {
+        return try {
+            val root = rootInActiveWindow ?: return ""
+            val out = LinkedHashSet<String>()
+            walk(root) { node ->
+                if (!node.isVisibleToUser) return@walk
+                val bounds = Rect()
+                node.getBoundsInScreen(bounds)
+                if (bounds.width() <= 0 || bounds.height() <= 0) return@walk
+                if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return@walk
+                val text = node.text?.toString()?.trim().orEmpty()
+                if (text.isNotEmpty()) out.add(text)
+                val desc = node.contentDescription?.toString()?.trim().orEmpty()
+                if (desc.isNotEmpty()) out.add(desc)
+            }
+            out.take(4).joinToString(" ").take(120)
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    fun hasSensitiveField(): Boolean {
+        return try {
+            val root = rootInActiveWindow ?: return false
+            var sensitive = false
+            walk(root) { node ->
+                if (sensitive) return@walk
+                if (!node.isVisibleToUser) return@walk
+                if (node.isPassword) {
+                    sensitive = true
+                    return@walk
+                }
+                val cls = node.className?.toString()
+                val editable = node.isEditable || cls.orEmpty().contains("EditText", ignoreCase = true)
+                if (!editable) return@walk
+                val hint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    node.hintText?.toString()
+                } else null
+                if (UltronCore.isSensitiveInputType(node.inputType) ||
+                    UltronCore.isSensitiveField(
+                        cls,
+                        node.viewIdResourceName,
+                        hint,
+                        node.text?.toString(),
+                        false
+                    )
+                ) {
+                    sensitive = true
+                }
+            }
+            sensitive
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     fun screenText(): String {

@@ -600,6 +600,25 @@ object NovaTools {
         )
         .put(
             function(
+                "pilot",
+                "Ultron Pilot: safe phone screen control with STOP button. action=start begins a pilot session (goal optional) and shows a STOP bar; then use action=tap (text or x,y), type (text), swipe (direction or x1,y1,x2,y2), read (screen text), global (back/home/recents/notifications) or stop. Banking/payment/password apps are blocked, password/PIN/OTP fields are never typed, and risky taps (send/pay/buy/delete/install/order/transfer) ask the user for confirmation first. Auto-stops after 5 min quiet or screen off. Use this for multi-step screen automation instead of raw tap/type/swipe.",
+                JSONObject()
+                    .put("action", prop("STRING", "start, stop, status, read, tap, type, swipe or global", listOf("start", "stop", "status", "read", "tap", "type", "swipe", "global")))
+                    .put("goal", prop("STRING", "What the user wants done during this pilot session"))
+                    .put("text", prop("STRING", "Text of the element to tap, or text to type"))
+                    .put("x", prop("NUMBER", "Tap X coordinate in pixels"))
+                    .put("y", prop("NUMBER", "Tap Y coordinate in pixels"))
+                    .put("direction", prop("STRING", "Swipe direction", listOf("up", "down", "left", "right")))
+                    .put("x1", prop("NUMBER", "Swipe start X"))
+                    .put("y1", prop("NUMBER", "Swipe start Y"))
+                    .put("x2", prop("NUMBER", "Swipe end X"))
+                    .put("y2", prop("NUMBER", "Swipe end Y"))
+                    .put("duration_ms", prop("INTEGER", "Swipe duration in ms, default 320"))
+                    .put("name", prop("STRING", "Global action", listOf("back", "home", "recents", "notifications")))
+            )
+        )
+        .put(
+            function(
                 "screenshot",
                 "Take a screenshot of the current screen and save it to the gallery. Requires Nova accessibility service on Android 9 or newer.",
                 JSONObject()
@@ -1685,7 +1704,8 @@ object ToolRunner {
         "deep_research", "price_tracker", "page_monitor", "rss_digest",
         "summarize_link", "doc_chat",
         "security_recon", "github", "visual_memory", "study", "portfolio", "travel",
-        "relationship", "media_cast", "plugin_store", "medication"
+        "relationship", "media_cast", "plugin_store", "medication",
+        "pilot"
     )
     private val worker: ExecutorService = Executors.newCachedThreadPool()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -2048,6 +2068,10 @@ object ToolRunner {
                 val result = MedicationTool.run(appContext, args)
                 mainHandler.post { callback(result) }
             }
+            "pilot" -> worker.execute {
+                val result = UltronPilot.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
             else -> mainHandler.post { callback(execute(appContext, name, args)) }
         }
     }
@@ -2182,6 +2206,7 @@ object ToolRunner {
             "tap" -> tap(args)
             "type_text" -> typeText(args)
             "swipe" -> swipe(args)
+            "pilot" -> UltronPilot.command(context, args)
             "screen_text" -> screenText()
             "screenshot" -> screenshot()
             "device_info" -> deviceInfo(context, args)
