@@ -307,7 +307,13 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
         setPadding(dp(4), dp(14), 0, dp(6))
     }
 
-    private fun toggle(title: String, desc: String, key: String, default: Boolean): View {
+    private fun toggle(
+        title: String,
+        desc: String,
+        key: String,
+        default: Boolean,
+        onChange: ((Boolean) -> Unit)? = null
+    ): View {
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -326,6 +332,7 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
             buttonTintList = android.content.res.ColorStateList.valueOf(NovaUi.accent)
             setOnCheckedChangeListener { _, value ->
                 Prefs.get(activity).edit().putBoolean(key, value).apply()
+                onChange?.invoke(value)
             }
         }
         row.addView(sw)
@@ -1029,6 +1036,12 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
             { sensitivity.toString() },
             { sensitivity = it.toIntOrNull() ?: 1 }
         ))
+        wake.addView(toggle(
+            "Wake battery saver on",
+            "Lambe silence me wake decoder pause karke battery bachao — accuracy same rehti hai.",
+            Prefs.KEY_WAKE_BATTERY_SAVER,
+            true
+        ) { if (NovaWakeService.running) NovaWakeService.restart(activity) })
         wake.addView(saveButton("Wake word save karo") {
             val word = wakeField.text.toString().trim().ifEmpty { "Nova" }.take(30)
             Prefs.get(activity).edit()

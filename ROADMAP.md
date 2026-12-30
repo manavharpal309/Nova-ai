@@ -3,9 +3,9 @@
 Goal: Nova ko reliable personal AI companion + phone agent banane ke liye step-by-step ProMax.
 Constraint: sirf phone (3.7GB RAM, 8 core, ~7.3GB free storage, no PC, no root).
 Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par install + test, phir OTA sync.
-Current: **v2.63 (versionCode 164)** — Live voice quality (Noise Guard wired + mic noise gate + Hinglish call style).
+Current: **v2.64 (versionCode 165)** — Phase 1 finish: wake word battery saver + adaptive live audio latency.
 
-## Shipped (2.37 → 2.63)
+## Shipped (2.37 → 2.64)
 - 2.38: compact tool guide + smart tool loading (speed fix)
 - 2.39–2.42: Morning Briefing, Routine Scheduler, Night Review, Notification Triage agents
 - 2.43: Communication pack (notification intelligence, smart reply, email agent, call screening, Telegram/Discord, voice note transcriber)
@@ -24,6 +24,7 @@ Current: **v2.63 (versionCode 164)** — Live voice quality (Noise Guard wired +
 - 2.61: LlmRouter upgrade (agent tasks DeepSeek-first, text/vision Gemini-first, free OpenRouter fallback, free-only mode + daily paid token budget guard)
 - 2.62: Phase 0 audit (startup timing, battery/temp/thermal, crash count in Diagnostics) + wake word Hinglish variants tuning (nowa/nauva/नोव्हा etc.)
 - 2.63: Live voice quality (Noise Guard toggle ab actually wired: hardware NS + software mic gate; Hinglish live-call prompt style)
+- 2.64: Phase 1 finish — wake word battery saver (quiet chunks skip + Vosk idle reset) + live audio latency (240ms adaptive prebuffer, 600ms max, clean-turn shrink, Diagnostics me buffer ms)
 
 ## Phase 0 — Base mazboot (abhi)
 - [x] Nova 2.59 install + verify; purane APK delete (sirf latest APK rakha, ~400MB free)
@@ -35,8 +36,8 @@ Current: **v2.63 (versionCode 164)** — Live voice quality (Noise Guard wired +
 ## Phase 1 — Voice & Guardian (top priority)
 - [x] Voice Guardian: real-device tuning (owner 3-5 samples, Hindi/English, media/video filter, lock reliability)
 - [x] Away Mode: warning -> lock flow, 3 strikes/20s, cancel on owner voice — test on device
-- [ ] Wake word: accuracy + battery (Vosk), custom wake word tuning — 2.62 me Hinglish variants tuned; battery part pending
-- [ ] Live voice: barge-in, background noise, Hinglish STT/TTS quality, response latency — 2.63 me Noise Guard wiring + mic gate + Hinglish call style done; latency tuning pending
+- [x] Wake word: accuracy + battery (Vosk), custom wake word tuning — 2.62 variants; 2.64 battery saver toggle (silence-gated Vosk + idle reset)
+- [x] Live voice: barge-in, background noise, Hinglish STT/TTS quality, response latency — 2.63 Noise Guard + mic gate + Hinglish style; 2.64 adaptive low-latency prebuffer
 
 ## Phase 2 — Intelligence (Pro level)
 - [x] LlmRouter upgrade: Gemini (live/vision) + DeepSeek/OpenCode (agent) + fallback free models; usage/cost guard

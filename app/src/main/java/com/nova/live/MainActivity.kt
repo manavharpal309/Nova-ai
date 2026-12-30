@@ -3998,6 +3998,7 @@ class MainActivity : Activity() {
             )
             appendLine("VOICE: ${Prefs.get(this@MainActivity).getString(Prefs.KEY_LANG, Prefs.DEFAULT_LANG)} / ${Prefs.get(this@MainActivity).getString(Prefs.KEY_VOICE, Prefs.DEFAULT_VOICE)}")
             appendLine("MODEL: ${LiveSession.MODELS[liveModelIndex.coerceIn(0, LiveSession.MODELS.size - 1)].removePrefix("models/")}")
+            appendLine("AUDIO: prebuffer ${AudioEngine.lastCushionMs}ms (adaptive)")
             appendLine("STARTUP: ${Diag.startupSummary(this@MainActivity)}")
             batteryAuditLine().takeIf { it.isNotBlank() }?.let { appendLine("BATTERY: $it") }
             val crashes = Diag.crashCount(this@MainActivity)

@@ -30,10 +30,10 @@ class AudioEngine(
         const val OUT_RATE = 24000
         private const val MIC_CHUNK_BYTES = 640 // 20ms @ 16kHz mono 16-bit
         private const val OUT_BUF_BYTES = 48000 // 1s @ 24kHz mono 16-bit
-        private const val PREBUFFER_BYTES = 14400 // 300ms cushion before playback starts
-        private const val MAX_PREBUFFER_BYTES = 38400 // 800ms adaptive cushion after underruns
-        private const val PREBUFFER_STEP_BYTES = 4800 // 100ms increase per underrun
-        private const val PREBUFFER_MAX_WAIT_MS = 700L
+
+        @Volatile
+        var lastCushionMs: Int = LatencyCore.cushionMs(LatencyCore.START_PREBUFFER_BYTES)
+            private set
         private const val ECHO_TAIL_MS = 500L
         private const val INTERRUPT_TAIL_MS = 80L
         private const val PLAY_IDLE_MS = 1400L
@@ -521,7 +521,8 @@ class AudioEngine(
 
             var odd: Byte? = null
             var primed = false
-            var cushionBytes = PREBUFFER_BYTES
+            var cushion = LatencyCore.State()
+            lastCushionMs = LatencyCore.cushionMs(cushion.bytes)
             val prebuf = ArrayList<ByteArray>()
             try {
                 while (running.get()) {
@@ -541,8 +542,8 @@ class AudioEngine(
                         prebuf.add(first)
                         var bytes = first.size
                         val primeStart = SystemClock.elapsedRealtime()
-                        while (running.get() && epoch == flushEpoch && bytes < cushionBytes &&
-                            SystemClock.elapsedRealtime() - primeStart < PREBUFFER_MAX_WAIT_MS
+                        while (running.get() && epoch == flushEpoch && bytes < cushion.bytes &&
+                            SystemClock.elapsedRealtime() - primeStart < LatencyCore.MAX_WAIT_MS
                         ) {
                             val more = try {
                                 playQueue.poll(15, TimeUnit.MILLISECONDS)
@@ -567,16 +568,23 @@ class AudioEngine(
                         primed = true
                         continue
                     }
+                    val waitStart = SystemClock.elapsedRealtime()
                     val chunk = try {
                         playQueue.poll(PLAY_IDLE_MS, TimeUnit.MILLISECONDS)
                     } catch (_: InterruptedException) {
                         break
                     }
+                    val waitedMs = SystemClock.elapsedRealtime() - waitStart
                     if (chunk == null) {
                         primed = false
-                        cushionBytes = minOf(MAX_PREBUFFER_BYTES, cushionBytes + PREBUFFER_STEP_BYTES)
+                        cushion = LatencyCore.onTurnEnd(cushion)
+                        lastCushionMs = LatencyCore.cushionMs(cushion.bytes)
                         markSpeakingEnded()
                         continue
+                    }
+                    if (waitedMs >= LatencyCore.LATE_CHUNK_MS) {
+                        cushion = LatencyCore.onLateChunk(cushion)
+                        lastCushionMs = LatencyCore.cushionMs(cushion.bytes)
                     }
                     if (epoch != flushEpoch) {
                         primed = false

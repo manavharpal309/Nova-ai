@@ -37,6 +37,7 @@ object MemorySyncTool {
     private val SETTING_KEYS = setOf(
         Prefs.KEY_LANG, Prefs.KEY_VOICE, Prefs.KEY_PERSONA, Prefs.KEY_PROMPT, Prefs.KEY_WAKE,
         Prefs.KEY_WAKE_OFFLINE, Prefs.KEY_WAKE_WORD, Prefs.KEY_WAKE_SENSITIVITY,
+        Prefs.KEY_WAKE_BATTERY_SAVER,
         Prefs.KEY_BARGE_IN, Prefs.KEY_NOISE_GUARD, Prefs.KEY_MEMORY_ENABLED,
         Prefs.KEY_AVATAR_OUTFIT, Prefs.KEY_AVATAR_HAIR, Prefs.KEY_AVATAR_EYES,
         Prefs.KEY_AVATAR_BG, Prefs.KEY_AGENT_MAX_STEPS, Prefs.KEY_AGENT_TIME_BUDGET,

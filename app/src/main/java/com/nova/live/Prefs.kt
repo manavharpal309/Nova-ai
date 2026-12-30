@@ -15,6 +15,7 @@ object Prefs {
     const val KEY_WAKE_OFFLINE = "wake_offline_only"
     const val KEY_WAKE_WORD = "wake_word_custom"
     const val KEY_WAKE_SENSITIVITY = "wake_sensitivity"
+    const val KEY_WAKE_BATTERY_SAVER = "wake_battery_saver"
     const val KEY_BARGE_IN = "barge_in"
     const val KEY_AGENT_MAX_STEPS = "agent_max_steps"
     const val KEY_AGENT_TIME_BUDGET = "agent_time_budget"
@@ -352,6 +353,9 @@ object Prefs {
 
     fun wakeSensitivity(ctx: Context): Int =
         get(ctx).getInt(KEY_WAKE_SENSITIVITY, 1).coerceIn(0, 2)
+
+    fun wakeBatterySaver(ctx: Context): Boolean =
+        get(ctx).getBoolean(KEY_WAKE_BATTERY_SAVER, true)
 
     fun bargeInEnabled(ctx: Context): Boolean =
         get(ctx).getBoolean(KEY_BARGE_IN, true)

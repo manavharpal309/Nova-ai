@@ -384,7 +384,8 @@ class NovaWakeService : Service() {
         l.start(
             WakeModelStore.modelDir(this),
             Prefs.wakeWord(this),
-            Prefs.wakeSensitivity(this)
+            Prefs.wakeSensitivity(this),
+            Prefs.wakeBatterySaver(this)
         )
     }
 

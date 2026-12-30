@@ -45,14 +45,20 @@ class VoskWakeListener(
     val isActive: Boolean
         get() = active
 
-    fun start(modelDir: File, wakeWord: String, sensitivity: Int) {
+    fun start(
+        modelDir: File,
+        wakeWord: String,
+        sensitivity: Int,
+        batterySaver: Boolean = true
+    ) {
         if (active) return
         active = true
         val t = Thread({
             runLoop(
                 modelDir,
                 wakeWord.trim().ifEmpty { "nova" },
-                sensitivity.coerceIn(0, 2)
+                sensitivity.coerceIn(0, 2),
+                batterySaver
             )
         }, "NovaVoskWake")
         thread = t
@@ -77,7 +83,12 @@ class VoskWakeListener(
     }
 
     @SuppressLint("MissingPermission")
-    private fun runLoop(modelDir: File, wakeWord: String, sensitivity: Int) {
+    private fun runLoop(
+        modelDir: File,
+        wakeWord: String,
+        sensitivity: Int,
+        batterySaver: Boolean
+    ) {
         var rec: AudioRecord? = null
         var mdl: Model? = null
         var recog: Recognizer? = null
@@ -111,6 +122,7 @@ class VoskWakeListener(
             val buffer = ByteArray(CHUNK_BYTES)
             var wakeAt = 0L
             var readErrors = 0
+            var gate = WakeBatteryCore.State()
             while (active) {
                 val n = rec.read(buffer, 0, buffer.size)
                 if (n < 0) {
@@ -123,6 +135,22 @@ class VoskWakeListener(
                 if (n == 0) continue
                 readErrors = 0
                 if (!active) return
+                if (batterySaver) {
+                    val decision = WakeBatteryCore.decide(
+                        WakeBatteryCore.rms(buffer, n),
+                        SystemClock.elapsedRealtime(),
+                        gate
+                    )
+                    gate = decision.state
+                    if (decision.reset) {
+                        try {
+                            recog.reset()
+                        } catch (_: Throwable) {
+                        }
+                        wakeAt = 0L
+                    }
+                    if (!decision.feed) continue
+                }
                 val endpoint = recog.acceptWaveForm(buffer, n)
                 val json = if (endpoint) recog.result else recog.partialResult
                 val text = extractText(json, endpoint)
