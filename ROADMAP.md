@@ -3,7 +3,7 @@
 Goal: Nova ko reliable personal AI companion + phone agent banane ke liye step-by-step ProMax.
 Constraint: sirf phone (3.7GB RAM, 8 core, ~7.3GB free storage, no PC, no root).
 Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par install + test, phir OTA sync.
-Current: **v2.59 (versionCode 160)** — Health Agent + Relationship Follow-up Agent.
+Current: **v2.60 (versionCode 161)** — Memory 2.0 (typed memories, auto-recall, dedupe, pruning, digests).
 
 ## Shipped (2.37 → 2.59)
 - 2.38: compact tool guide + smart tool loading (speed fix)
@@ -20,6 +20,7 @@ Current: **v2.59 (versionCode 160)** — Health Agent + Relationship Follow-up A
 - 2.57: Weekly Review Agent + Device Health Agent
 - 2.58: Expense Agent (daily kharcha update) + Bill & Subscription Agent (due/overdue reminders)
 - 2.59: Health Agent (dawai/paani/habits/sleep-workout + weekly health report) + Relationship Follow-up Agent (birthdays, follow-ups, promises, stale contacts)
+- 2.60: Memory 2.0 (typed memories: person/preference/routine/event/feeling/promise/fact/episode/summary; keyword auto-recall, dedupe, pruning, digests, export/import)
 
 ## Phase 0 — Base mazboot (abhi)
 - [x] Nova 2.59 install + verify; purane APK delete (sirf latest APK rakha, ~400MB free)
@@ -37,7 +38,7 @@ Current: **v2.59 (versionCode 160)** — Health Agent + Relationship Follow-up A
 ## Phase 2 — Intelligence (Pro level)
 - [ ] LlmRouter upgrade: Gemini (live/vision) + DeepSeek/OpenCode (agent) + fallback free models; usage/cost guard
 - [x] Agent reliability: plan/verify, tool retries, long-task checkpoint + resume (step/time limit ke baad)
-- [ ] Memory: facts + preferences + episodes + summaries (Yaadein/MemoryStore), auto recall, export/import
+- [x] Memory: facts + preferences + episodes + summaries (Yaadein/MemoryStore), auto recall, export/import
 - [x] Proactive engine: useful routines/reminders/notifications, no spam
 
 ## Phase 3 — 3D Nova presence
