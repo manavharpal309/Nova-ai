@@ -428,10 +428,11 @@ object Prefs {
         if (!secure.isNullOrEmpty()) return secure
         val legacy = get(ctx).getString(key, "").orEmpty()
         if (legacy.isNotEmpty()) {
-            if (SecureStore.put(ctx, key, legacy)) {
-                get(ctx).edit().remove(key).apply()
-            }
-            return legacy
+            val saved = SecureStore.put(ctx, key, legacy)
+            get(ctx).edit().remove(key).apply()
+            if (saved) return legacy
+            Diag.report(ctx, "SecureStore", "Encrypted migration failed — legacy secret hata diya")
+            return ""
         }
         return ""
     }
@@ -445,7 +446,8 @@ object Prefs {
         if (SecureStore.put(ctx, key, value)) {
             get(ctx).edit().remove(key).apply()
         } else {
-            get(ctx).edit().putString(key, value).apply()
+            get(ctx).edit().remove(key).apply()
+            Diag.report(ctx, "SecureStore", "Encrypted save failed")
         }
     }
 

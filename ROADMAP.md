@@ -3,9 +3,9 @@
 Goal: Nova ko reliable personal AI companion + phone agent banane ke liye step-by-step ProMax.
 Constraint: sirf phone (3.7GB RAM, 8 core, ~7.3GB free storage, no PC, no root).
 Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par install + test, phir OTA sync.
-Current: **v2.66 (versionCode 167)** — Phase 4: Call auto-reply (known contacts busy par reject + SMS, 10 min cooldown) + auto_reply tool calls_on/calls_off.
+Current: **v2.67 (versionCode 168)** — Phase 5: Security/privacy audit (no cloud backup, fail-closed encrypted secrets, HTTPS-only + SHA-256 mandatory OTA, API keys header me, Diag logs me secret redaction, WebView file access off).
 
-## Shipped (2.37 → 2.66)
+## Shipped (2.37 → 2.67)
 - 2.38: compact tool guide + smart tool loading (speed fix)
 - 2.39–2.42: Morning Briefing, Routine Scheduler, Night Review, Notification Triage agents
 - 2.43: Communication pack (notification intelligence, smart reply, email agent, call screening, Telegram/Discord, voice note transcriber)
@@ -27,6 +27,7 @@ Current: **v2.66 (versionCode 167)** — Phase 4: Call auto-reply (known contact
 - 2.64: Phase 1 finish — wake word battery saver (quiet chunks skip + Vosk idle reset) + live audio latency (240ms adaptive prebuffer, 600ms max, clean-turn shrink, Diagnostics me buffer ms)
 - 2.65: Phase 3 — 3D avatar look colors (outfit/hair/eyes prefs wired to 3D model) + HomePage performance (avatar pauses on hidden tab, overlay, scroll-away, app pause; low-RAM WebGL profile)
 - 2.66: Phase 4 — Call auto-reply: busy mode me known contacts ka call reject + auto-reply SMS (rate-limit 10 min/number), Settings toggle, auto_reply tool calls_on/calls_off + status
+- 2.67: Phase 5 — Security/privacy audit: cloud backup off (allowBackup + dataExtractionRules), BootReceiver exported off, WebView file/content access off, SecureStore fail-closed (no plaintext fallback), OTA https-only + SHA-256 mandatory, Gemini keys x-goog-api-key header me, Diag/crash logs me secret redaction
 
 ## Phase 0 — Base mazboot (abhi)
 - [x] Nova 2.59 install + verify; purane APK delete (sirf latest APK rakha, ~400MB free)
@@ -60,7 +61,7 @@ Current: **v2.66 (versionCode 167)** — Phase 4: Call auto-reply (known contact
 
 ## Phase 5 — Polish & release
 - [x] UX: themes (Clay/Glass), onboarding, permission wizard, Hinglish copy consistency
-- [ ] Security/privacy audit (keys, logs)
+- [x] Security/privacy audit (keys, logs) — 2.67
 - [x] Unit tests + on-device smoke checklist; har release 2.37+ OTA
 
 ## Phone-only tips

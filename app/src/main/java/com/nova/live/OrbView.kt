@@ -88,7 +88,8 @@ class OrbView(context: Context) : FrameLayout(context) {
                 setBackgroundColor(Color.TRANSPARENT)
                 setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 settings.javaScriptEnabled = true
-                settings.allowFileAccess = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
                 settings.mediaPlaybackRequiresUserGesture = false
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView?, url: String?) {

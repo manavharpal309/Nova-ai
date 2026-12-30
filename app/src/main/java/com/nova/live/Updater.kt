@@ -94,8 +94,8 @@ object Updater {
         if (versionName.isEmpty()) {
             return JSONObject().put("ok", false).put("error", "Feed me versionName missing hai")
         }
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
-            return JSONObject().put("ok", false).put("error", "Feed me APK ka valid http(s) URL missing hai")
+        if (!url.startsWith("https://")) {
+            return JSONObject().put("ok", false).put("error", "Feed me APK ka valid https URL missing hai")
         }
         val current = currentVersionCode(ctx).toInt()
         val available = versionCode > current
@@ -113,8 +113,8 @@ object Updater {
 
     fun check(ctx: Context, url: String): JSONObject {
         val feed = url.trim().ifEmpty { DEFAULT_FEED_URL }
-        if (!feed.startsWith("http://") && !feed.startsWith("https://")) {
-            return JSONObject().put("ok", false).put("error", "Feed URL http:// ya https:// se start hona chahiye")
+        if (!feed.startsWith("https://")) {
+            return JSONObject().put("ok", false).put("error", "Feed URL https:// se start hona chahiye")
         }
         var lastError = "Update check failed"
         for (attempt in 1..FEED_ATTEMPTS) {
@@ -468,9 +468,11 @@ object Updater {
                     }
                     notifyShown = false
                     cancelDownloadNotif(ctx)
-                    if (info.sha256.isNotBlank() &&
-                        !sha256(file).equals(info.sha256, ignoreCase = true)
-                    ) {
+                    if (info.sha256.isBlank()) {
+                        file.delete()
+                        throw IllegalStateException("Feed me SHA-256 missing hai — update reject kiya")
+                    }
+                    if (!sha256(file).equals(info.sha256, ignoreCase = true)) {
                         file.delete()
                         throw IllegalStateException("SHA-256 match nahi hua — download reject kiya")
                     }

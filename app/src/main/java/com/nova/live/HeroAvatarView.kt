@@ -168,7 +168,8 @@ class HeroAvatarView(context: Context) : FrameLayout(context) {
                 setBackgroundColor(Color.TRANSPARENT)
                 setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 settings.javaScriptEnabled = true
-                settings.allowFileAccess = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
                 settings.domStorageEnabled = false
                 settings.setSupportZoom(false)
                 settings.builtInZoomControls = false

@@ -5,6 +5,35 @@ import java.util.Locale
 object AuditCore {
     const val MAX_STARTUP_SAMPLES = 10
     private const val MAX_STARTUP_MS = 600_000L
+    private const val REDACTED = "[REDACTED]"
+
+    private val AUTH_HEADER = Regex(
+        "(?i)\\b(authorization\\s*[:=]\\s*)(?:bearer\\s+)?([^\\s,;\"'&]+)"
+    )
+    private val BEARER = Regex("(?i)\\bBearer\\s+[A-Za-z0-9._~+/=\\-]+")
+    private val URL_USERINFO = Regex("(?i)(https?://[^/\\s:@]+:)([^@\\s/]+)(@)")
+    private val QUERY_SECRET = Regex(
+        "(?i)([?&](?:key|api[_-]?key|apikey|token|access[_-]?token|auth|password|passwd|secret|signature|sig)=)([^&#\\s\"']+)"
+    )
+    private val ASSIGN_SECRET = Regex(
+        "(?i)\\b(api[_-]?key|apikey|x-goog-api-key|access[_-]?token|token|password|passwd|pwd|secret|key)(\\s*[:=]\\s*)([^\\s,;\"'&]+)"
+    )
+    private val GOOGLE_KEY = Regex("\\bAIza[0-9A-Za-z_\\-]{20,}")
+    private val SK_KEY = Regex("\\bsk-(?:or-v1-)?[A-Za-z0-9_\\-]{16,}")
+    private val GITHUB_TOKEN = Regex("\\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}")
+
+    fun redactSecrets(text: String): String {
+        if (text.isEmpty()) return text
+        var out = AUTH_HEADER.replace(text) { "${it.groupValues[1]}$REDACTED" }
+        out = BEARER.replace(out, "Bearer $REDACTED")
+        out = URL_USERINFO.replace(out) { "${it.groupValues[1]}$REDACTED${it.groupValues[3]}" }
+        out = QUERY_SECRET.replace(out) { "${it.groupValues[1]}$REDACTED" }
+        out = ASSIGN_SECRET.replace(out) { "${it.groupValues[1]}${it.groupValues[2]}$REDACTED" }
+        out = GOOGLE_KEY.replace(out, REDACTED)
+        out = SK_KEY.replace(out, REDACTED)
+        out = GITHUB_TOKEN.replace(out, REDACTED)
+        return out
+    }
 
     fun appendStartup(previousCsv: String?, ms: Long): String {
         val list = parseSamples(previousCsv)

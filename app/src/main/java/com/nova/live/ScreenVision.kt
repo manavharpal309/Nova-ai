@@ -233,9 +233,10 @@ object ScreenVision {
                     "generationConfig",
                     JSONObject().put("temperature", 0.3).put("maxOutputTokens", 2048)
                 )
-            val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+            val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
             val request = Request.Builder()
                 .url(url)
+                .header("x-goog-api-key", apiKey)
                 .post(payload.toString().toRequestBody(JSON))
                 .build()
             client.newCall(request).execute().use { response ->
@@ -279,8 +280,11 @@ object ScreenVision {
 
     private fun resolveModel(apiKey: String): String {
         try {
-            val url = "https://generativelanguage.googleapis.com/v1beta/models?key=$apiKey&pageSize=1000"
-            val request = Request.Builder().url(url).build()
+            val url = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000"
+            val request = Request.Builder()
+                .url(url)
+                .header("x-goog-api-key", apiKey)
+                .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return fallbackModels.first()
                 val json = JSONObject(response.body?.string().orEmpty())

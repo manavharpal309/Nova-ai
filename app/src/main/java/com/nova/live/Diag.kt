@@ -26,7 +26,10 @@ object Diag {
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
 
     fun report(context: Context, source: String, message: String) {
-        val clean = message.trim().replace(Regex("\\s+"), " ").take(MAX_MESSAGE)
+        val clean = AuditCore.redactSecrets(message)
+            .trim()
+            .replace(Regex("\\s+"), " ")
+            .take(MAX_MESSAGE)
         if (clean.isEmpty()) return
         val app = context.applicationContext ?: context
         val tag = "[$source] $clean"
@@ -85,7 +88,7 @@ object Diag {
             val app = context.applicationContext ?: context
             val sw = StringWriter()
             t.printStackTrace(PrintWriter(sw))
-            val text = sw.toString().take(4000)
+            val text = AuditCore.redactSecrets(sw.toString()).take(4000)
             try {
                 File(app.filesDir, "last_crash.txt").writeText(text)
             } catch (_: Throwable) {
@@ -108,7 +111,7 @@ object Diag {
             val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val text = prefs.getString(KEY_CRASH, null) ?: return null
             prefs.edit().remove(KEY_CRASH).apply()
-            return text
+            return AuditCore.redactSecrets(text)
         }
     }
 
@@ -161,7 +164,10 @@ object Diag {
 
     private fun readLocked(prefs: android.content.SharedPreferences): MutableList<String> {
         val raw = prefs.getString(KEY_ISSUES, "").orEmpty()
-        return raw.lines().filter { it.isNotBlank() }.toMutableList()
+        return raw.lines()
+            .filter { it.isNotBlank() }
+            .map { AuditCore.redactSecrets(it) }
+            .toMutableList()
     }
 
     private fun notifyListeners() {

@@ -114,9 +114,10 @@ object GeminiApi {
                     JSONArray().put(JSONObject().put("functionDeclarations", declarations))
                 )
             }
-            val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+            val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
             val request = Request.Builder()
                 .url(url)
+                .header("x-goog-api-key", apiKey)
                 .post(payload.toString().toRequestBody(JSON))
                 .build()
             if (token?.isCancelled() == true) return Outcome(null, "cancelled", null, true)

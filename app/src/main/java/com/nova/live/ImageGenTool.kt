@@ -209,9 +209,10 @@ object ImageGenTool {
                     )
                 )
                 .put("generationConfig", generationConfig)
-            val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+            val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
             val request = Request.Builder()
                 .url(url)
+                .header("x-goog-api-key", apiKey)
                 .post(payload.toString().toRequestBody(JSON))
                 .build()
             client.newCall(request).execute().use { response ->

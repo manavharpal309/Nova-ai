@@ -50,6 +50,37 @@ class AuditCoreTest {
     }
 
     @Test
+    fun redactsSecretsFromDiagnostics() {
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/x:generateContent?key=AIzaSyA1234567890abcdefghijklmnop"
+        val cleanUrl = AuditCore.redactSecrets(url)
+        assertTrue(cleanUrl.contains("key=[REDACTED]"))
+        assertTrue(!cleanUrl.contains("AIzaSyA1234567890"))
+        assertEquals(
+            "Authorization: [REDACTED]",
+            AuditCore.redactSecrets("Authorization: Bearer abc.def-123")
+        )
+        assertEquals(
+            "header Bearer [REDACTED] done",
+            AuditCore.redactSecrets("header Bearer sk-or-v1-abcdef1234567890abcdef done")
+        )
+        assertTrue(!AuditCore.redactSecrets("token=supersecret123&x=1").contains("supersecret123"))
+        assertTrue(!AuditCore.redactSecrets("password: mera_password").contains("mera_password"))
+        assertTrue(!AuditCore.redactSecrets("https://user:pass123@example.com/a").contains("pass123"))
+        assertTrue(!AuditCore.redactSecrets("ghp_abcdefghijklmnopqrstuvwxyz123456").contains("ghp_"))
+    }
+
+    @Test
+    fun redactionKeepsNormalDiagnosticsIntact() {
+        val messages = listOf(
+            "Gemini API key set nahi hai",
+            "Health check theek hai (78% charging)",
+            "https://example.com/path?page=2",
+            "Wake word battery saver on"
+        )
+        for (msg in messages) assertEquals(msg, AuditCore.redactSecrets(msg))
+    }
+
+    @Test
     fun batterySummaryAndVerdict() {
         assertEquals("78% (charging) · 31.5°C", AuditCore.batterySummary(78, true, 31.5f))
         assertEquals("unknown (discharging)", AuditCore.batterySummary(-1, false, null))
