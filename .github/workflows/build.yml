@@ -125,7 +125,7 @@ jobs:
           {
             "versionCode": $CODE,
             "versionName": "$VER",
-            "url": "https://github.com/manavharpal309/Nova-ai/releases/download/v$VER/Nova.apk",
+            "url": "https://github.com/manavharpal309/Nova-ai/releases/latest/download/Nova.apk",
             "notes": "Nova $VER — GitHub Actions build",
             "sha256": "$SHA"
           }
