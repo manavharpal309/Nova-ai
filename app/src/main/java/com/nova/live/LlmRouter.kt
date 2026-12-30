@@ -65,92 +65,128 @@ object LlmRouter {
         maxTokens: Int = 4096,
         modelHint: String? = null,
         token: CancelToken? = null,
-        primaryKey: String? = null
+        primaryKey: String? = null,
+        task: String = LlmRouteCore.TASK_TEXT
     ): GeminiApi.Outcome {
         val ctx = appCtx(context)
             ?: return GeminiApi.Outcome(null, "App context unavailable", null)
         val errors = mutableListOf<String>()
         if (token?.isCancelled() == true) return GeminiApi.Outcome(null, "cancelled", null, true)
 
+        val keys = geminiKeys(ctx, primaryKey)
         val dsKey = if (Prefs.deepseekEnabled(ctx)) Prefs.deepseekKey(ctx).trim() else ""
         val orKey = if (Prefs.openrouterEnabled(ctx)) Prefs.openrouterKey(ctx).trim() else ""
         val orModel = Prefs.openrouterModel(ctx).trim()
-        val hasOtherProvider = dsKey.isNotEmpty() || (orKey.isNotEmpty() && orModel.isNotEmpty())
+        val orReady = orKey.isNotEmpty() && orModel.isNotEmpty()
 
-        val keys = geminiKeys(ctx, primaryKey)
-        if (keys.isNotEmpty()) {
-            val start = ((geminiStart.get() % keys.size) + keys.size) % keys.size
-            val rotated = (0 until keys.size).map { keys[(start + it) % keys.size] }
-            val ordered = rotated.sortedBy { if (isCooling("gemini:${it.hashCode()}")) 1 else 0 }
-            val nonCooling = ordered.filterNot { isCooling("gemini:${it.hashCode()}") }
-            val tryKeys = if (nonCooling.isEmpty() && hasOtherProvider) emptyList() else ordered
-            for (key in tryKeys) {
-                if (token?.isCancelled() == true) return GeminiApi.Outcome(null, "cancelled", null, true)
-                val hint = modelHint?.takeIf { it.startsWith("gemini", ignoreCase = true) }
-                val out = GeminiApi.generate(key, contents, system, declarations, temperature, maxTokens, hint, token)
-                val realIdx = keys.indexOf(key)
-                if (out.content != null) {
-                    if (realIdx >= 0) geminiStart.set(realIdx)
-                    clearCooling("gemini:${key.hashCode()}")
-                    return out
+        val freeOnly = Prefs.llmFreeOnly(ctx)
+        val paidToday = UsageStats.todayPaidTokens(ctx)
+        val budgetReached = LlmRouteCore.budgetExhausted(paidToday, Prefs.llmDailyTokenBudget(ctx).toLong())
+        val decision = LlmRouteCore.route(
+            task = task,
+            providers = LlmRouteCore.Providers(
+                gemini = keys.isNotEmpty(),
+                deepseek = dsKey.isNotEmpty(),
+                openrouter = orReady,
+                openRouterModel = orModel
+            ),
+            freeOnly = freeOnly,
+            paidBudgetExhausted = budgetReached
+        )
+        if (decision.order.isEmpty()) {
+            val msg = when {
+                decision.skipped.isNotEmpty() ->
+                    "No LLM provider available — " + decision.skipped.joinToString("; ")
+                else -> "No LLM provider configured. Add a Gemini, DeepSeek or OpenRouter key in Nova Settings."
+            }
+            return GeminiApi.Outcome(null, msg, null)
+        }
+
+        val hasOtherProvider = decision.order.any { it != LlmRouteCore.GEMINI }
+        for (provider in decision.order) {
+            if (token?.isCancelled() == true) return GeminiApi.Outcome(null, "cancelled", null, true)
+            when (provider) {
+                LlmRouteCore.GEMINI -> {
+                    val start = ((geminiStart.get() % keys.size) + keys.size) % keys.size
+                    val rotated = (0 until keys.size).map { keys[(start + it) % keys.size] }
+                    val ordered = rotated.sortedBy { if (isCooling("gemini:${it.hashCode()}")) 1 else 0 }
+                    val nonCooling = ordered.filterNot { isCooling("gemini:${it.hashCode()}") }
+                    val tryKeys = if (nonCooling.isEmpty() && hasOtherProvider) emptyList() else ordered
+                    for (key in tryKeys) {
+                        if (token?.isCancelled() == true) return GeminiApi.Outcome(null, "cancelled", null, true)
+                        val hint = modelHint?.takeIf { it.startsWith("gemini", ignoreCase = true) }
+                        val out = GeminiApi.generate(key, contents, system, declarations, temperature, maxTokens, hint, token)
+                        val realIdx = keys.indexOf(key)
+                        if (out.content != null) {
+                            if (realIdx >= 0) geminiStart.set(realIdx)
+                            clearCooling("gemini:${key.hashCode()}")
+                            return out
+                        }
+                        if (out.cancelled || token?.isCancelled() == true) {
+                            return GeminiApi.Outcome(null, "cancelled", null, true)
+                        }
+                        val err = out.error ?: "unknown error"
+                        errors.add("Gemini: $err")
+                        val coolId = "gemini:${key.hashCode()}"
+                        if (isQuotaLike(err)) markCooling(coolId)
+                        if (realIdx >= 0 && keys.size > 1) geminiStart.set((realIdx + 1) % keys.size)
+                    }
                 }
-                if (out.cancelled || token?.isCancelled() == true) {
-                    return GeminiApi.Outcome(null, "cancelled", null, true)
+                LlmRouteCore.DEEPSEEK -> {
+                    val out = openAiGenerate(
+                        provider = LlmRouteCore.DEEPSEEK,
+                        baseUrl = "https://api.deepseek.com/v1",
+                        apiKey = dsKey,
+                        model = "deepseek-chat",
+                        contents = contents,
+                        system = system,
+                        declarations = declarations,
+                        temperature = temperature,
+                        maxTokens = maxTokens,
+                        token = token
+                    )
+                    if (out.content != null) return out
+                    if (out.cancelled || token?.isCancelled() == true) {
+                        return GeminiApi.Outcome(null, "cancelled", null, true)
+                    }
+                    errors.add("DeepSeek: ${out.error ?: "failed"}")
                 }
-                val err = out.error ?: "unknown error"
-                errors.add("Gemini: $err")
-                val coolId = "gemini:${key.hashCode()}"
-                if (isQuotaLike(err)) markCooling(coolId)
-                if (realIdx >= 0 && keys.size > 1) geminiStart.set((realIdx + 1) % keys.size)
+                LlmRouteCore.OPENROUTER -> {
+                    val out = openAiGenerate(
+                        provider = LlmRouteCore.OPENROUTER,
+                        baseUrl = "https://openrouter.ai/api/v1",
+                        apiKey = orKey,
+                        model = orModel,
+                        contents = contents,
+                        system = system,
+                        declarations = declarations,
+                        temperature = temperature,
+                        maxTokens = maxTokens,
+                        token = token
+                    )
+                    if (out.content != null) return out
+                    if (out.cancelled || token?.isCancelled() == true) {
+                        return GeminiApi.Outcome(null, "cancelled", null, true)
+                    }
+                    errors.add("OpenRouter: ${out.error ?: "failed"}")
+                }
             }
         }
 
-        if (dsKey.isNotEmpty()) {
-            val out = openAiGenerate(
-                provider = "DeepSeek",
-                baseUrl = "https://api.deepseek.com/v1",
-                apiKey = dsKey,
-                model = "deepseek-chat",
-                contents = contents,
-                system = system,
-                declarations = declarations,
-                temperature = temperature,
-                maxTokens = maxTokens,
-                token = token
-            )
-            if (out.content != null) return out
-            if (out.cancelled || token?.isCancelled() == true) {
-                return GeminiApi.Outcome(null, "cancelled", null, true)
-            }
-            errors.add("DeepSeek: ${out.error ?: "failed"}")
+        if (decision.skipped.isNotEmpty()) {
+            errors.add("Skipped: " + decision.skipped.joinToString("; "))
         }
-
-        if (orKey.isNotEmpty() && orModel.isNotEmpty()) {
-            val out = openAiGenerate(
-                provider = "OpenRouter",
-                baseUrl = "https://openrouter.ai/api/v1",
-                apiKey = orKey,
-                model = orModel,
-                contents = contents,
-                system = system,
-                declarations = declarations,
-                temperature = temperature,
-                maxTokens = maxTokens,
-                token = token
-            )
-            if (out.content != null) return out
-            if (out.cancelled || token?.isCancelled() == true) {
-                return GeminiApi.Outcome(null, "cancelled", null, true)
-            }
-            errors.add("OpenRouter: ${out.error ?: "failed"}")
-        }
-
         val combined = errors.joinToString(" | ")
             .ifEmpty { "No LLM provider configured. Add a Gemini, DeepSeek or OpenRouter key in Nova Settings." }
         return GeminiApi.Outcome(null, combined, null)
     }
 
-    fun generateText(context: Context?, prompt: String, maxTokens: Int = 2048): String {
+    fun generateText(
+        context: Context?,
+        prompt: String,
+        maxTokens: Int = 2048,
+        task: String = LlmRouteCore.TASK_TEXT
+    ): String {
         val ctx = appCtx(context) ?: throw IllegalStateException("App context unavailable")
         val contents = JSONArray().put(
             JSONObject().put("role", "user").put(
@@ -164,7 +200,8 @@ object LlmRouter {
             system = "",
             declarations = null,
             temperature = 0.3,
-            maxTokens = maxTokens
+            maxTokens = maxTokens,
+            task = task
         )
         val text = GeminiApi.extractText(out.content).trim()
         if (text.isNotEmpty()) return text

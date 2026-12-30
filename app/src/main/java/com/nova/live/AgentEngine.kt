@@ -433,7 +433,8 @@ object AgentEngine {
                 maxTokens = 1024,
                 modelHint = AgentSpeed.FAST_MODEL_HINT,
                 token = token,
-                primaryKey = apiKey
+                primaryKey = apiKey,
+                task = LlmRouteCore.TASK_AGENT
             )
             if (out.cancelled || token.isCancelled()) return cancelledResult()
             if (out.content != null) {
@@ -517,7 +518,8 @@ object AgentEngine {
                     maxTokens = 4096,
                     modelHint = AgentSpeed.stepModelHint(quickMode, modelHint),
                     token = token,
-                    primaryKey = apiKey
+                    primaryKey = apiKey,
+                    task = LlmRouteCore.TASK_AGENT
                 )
                 apiCalls++
                 if (out.cancelled || token.isCancelled()) {
@@ -669,7 +671,8 @@ object AgentEngine {
                             maxTokens = 1024,
                             modelHint = AgentSpeed.stepModelHint(quickMode, modelHint),
                             token = token,
-                            primaryKey = apiKey
+                            primaryKey = apiKey,
+                            task = LlmRouteCore.TASK_AGENT
                         )
                         if (out.cancelled || token.isCancelled()) return cancelledResult()
                         val txt = GeminiApi.extractText(out.content).trim()
@@ -818,7 +821,8 @@ object AgentEngine {
                 maxTokens = 1024,
                 modelHint = AgentSpeed.verificationModelHint(modelHint),
                 token = token,
-                primaryKey = apiKey
+                primaryKey = apiKey,
+                task = LlmRouteCore.TASK_AGENT
             )
             onApiCall()
             if (out.cancelled || token.isCancelled()) return Pair(null, "cancelled")

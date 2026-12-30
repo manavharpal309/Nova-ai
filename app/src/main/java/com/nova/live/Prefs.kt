@@ -66,6 +66,8 @@ object Prefs {
     const val KEY_OPENROUTER_ENABLED = "openrouter_enabled"
     const val KEY_OPENROUTER_MODEL = "openrouter_model"
     const val DEFAULT_OPENROUTER_MODEL = "openrouter/free"
+    const val KEY_LLM_FREE_ONLY = "llm_free_only"
+    const val KEY_LLM_DAILY_PAID_TOKENS = "llm_daily_paid_tokens"
     const val KEY_NOISE_GUARD = "noise_guard"
     const val KEY_MEMORY_ENABLED = "memory_enabled"
     const val KEY_CALL_ASSISTANT = "call_assistant_enabled"
@@ -507,6 +509,16 @@ object Prefs {
 
     fun saveOpenrouterModel(ctx: Context, value: String) {
         get(ctx).edit().putString(KEY_OPENROUTER_MODEL, value.trim().ifEmpty { DEFAULT_OPENROUTER_MODEL }).apply()
+    }
+
+    fun llmFreeOnly(ctx: Context): Boolean =
+        get(ctx).getBoolean(KEY_LLM_FREE_ONLY, false)
+
+    fun llmDailyTokenBudget(ctx: Context): Int =
+        get(ctx).getInt(KEY_LLM_DAILY_PAID_TOKENS, LlmRouteCore.DEFAULT_DAILY_PAID_TOKENS).coerceAtLeast(0)
+
+    fun saveLlmDailyTokenBudget(ctx: Context, value: Int) {
+        get(ctx).edit().putInt(KEY_LLM_DAILY_PAID_TOKENS, value.coerceAtLeast(0)).apply()
     }
 
     fun noiseGuard(ctx: Context): Boolean =

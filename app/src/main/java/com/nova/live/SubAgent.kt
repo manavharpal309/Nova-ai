@@ -51,7 +51,8 @@ object SubAgent {
                 if (useTools) decls else JSONArray(),
                 temperature = 0.5,
                 maxTokens = 2048,
-                primaryKey = apiKey
+                primaryKey = apiKey,
+                task = LlmRouteCore.TASK_AGENT
             )
             if (out.content == null) return lastText.trim().ifEmpty { null }
             contents.put(out.content)

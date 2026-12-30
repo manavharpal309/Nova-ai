@@ -719,7 +719,7 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
         val box = box()
         val info = card(6)
         info.addView(textTitle("Sub-agents"))
-        info.addView(textDesc("Nova Gemini (live voice, vision) aur fallback providers (extra Gemini keys, DeepSeek, OpenRouter free) use kar sakti hai. Ek provider ka quota khatam ho to agla automatically try hota hai. Keys sirf phone ke secret store me rehti hain."))
+        info.addView(textDesc("Nova Gemini (live voice, vision) aur fallback providers (extra Gemini keys, DeepSeek agent, OpenRouter free) use kar sakti hai. Agent tasks me DeepSeek pehle try hota hai, normal chat/vision me Gemini. Ek provider ka quota khatam ho to agla automatically try hota hai. Usage & Cost Guard paid providers ko daily token budget ke andar rakhta hai. Keys sirf phone ke secret store me rehti hain."))
         box.addView(info)
 
         val gemini = card(12)
@@ -875,9 +875,32 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
         box.addView(openrouter)
 
         val usageCard = card(12)
-        usageCard.addView(textTitle("API Usage"))
+        usageCard.addView(textTitle("API Usage & Cost Guard"))
         usageCard.addView(textDesc("Nova ke LLM calls ka local hisaab — provider-wise requests, tokens aur failures. Data sirf is phone par rehta hai."))
+        usageCard.addView(toggle(
+            "Free models only",
+            "DeepSeek aur paid OpenRouter band — sirf Gemini aur free OpenRouter models use honge.",
+            Prefs.KEY_LLM_FREE_ONLY, false
+        ))
+        val budgetField = plainField(
+            "Daily paid token budget (0 = unlimited)",
+            Prefs.llmDailyTokenBudget(activity).toString(),
+            number = true
+        )
+        usageCard.addView(budgetField)
         val usageText = textDesc(UsageStats.summary(activity))
+        val budgetBtn = NovaUi.softButton(activity, "Save budget", NovaUi.accent, {
+            val parsed = budgetField.text.toString().trim().toIntOrNull()
+            if (parsed == null || parsed < 0) {
+                host.settingsToast("Sahi number daalo (0 = unlimited)")
+            } else {
+                Prefs.saveLlmDailyTokenBudget(activity, parsed)
+                budgetField.setText(Prefs.llmDailyTokenBudget(activity).toString())
+                usageText.text = UsageStats.summary(activity)
+                host.settingsToast("Daily paid token budget save ho gaya")
+            }
+        }, 44)
+        usageCard.addView(budgetBtn)
         usageCard.addView(usageText)
         val usageBtns = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL

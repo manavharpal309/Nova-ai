@@ -121,6 +121,32 @@ object UsageStats {
         }
     }
 
+    fun todayTokens(context: Context?, provider: String): Long {
+        val ctx = appCtx(context) ?: return 0L
+        return try {
+            val prefs = ctx.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+            val days = parse(prefs.getString(KEY_DAYS, null))
+            val today = days.optJSONObject(dayKey()) ?: return 0L
+            today.optJSONObject(provider)?.optLong("totalTokens", 0L) ?: 0L
+        } catch (_: Throwable) {
+            0L
+        }
+    }
+
+    fun todayPaidTokens(context: Context?): Long {
+        val ctx = appCtx(context) ?: return 0L
+        val orModel = try {
+            Prefs.openrouterModel(ctx)
+        } catch (_: Throwable) {
+            ""
+        }
+        return LlmRouteCore.paidTokensToday(
+            todayTokens(ctx, LlmRouteCore.DEEPSEEK),
+            todayTokens(ctx, LlmRouteCore.OPENROUTER),
+            orModel
+        )
+    }
+
     private fun tokenText(n: Long): String = when {
         n >= 1_000_000L -> String.format(Locale.US, "%.2fM", n / 1_000_000.0)
         n >= 1_000L -> String.format(Locale.US, "%.1fk", n / 1_000.0)
@@ -179,6 +205,13 @@ object UsageStats {
                 append("Providers: ").append(providers)
                 append("\nAAJ\n").append(formatSection(today))
                 append("\nTOTAL\n").append(formatSection(all))
+                append("\nGUARD: ").append(
+                    LlmRouteCore.guardSummary(
+                        Prefs.llmFreeOnly(ctx),
+                        todayPaidTokens(ctx),
+                        Prefs.llmDailyTokenBudget(ctx).toLong()
+                    )
+                )
             }
         }
     }
