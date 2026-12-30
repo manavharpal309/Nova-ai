@@ -197,7 +197,7 @@ object Prefs {
             "avatar/hero_rogue_2x.png", IDENTITY_RULES + STYLE_ROGUE
         ),
         Persona(
-            "ultron", "Ultron", "Crimson core · phone control", "Fenrir",
+            "ultron", "Ultron", "Crimson core · phone control", "Orus",
             "", IDENTITY_RULES + STYLE_ULTRON
         )
     )

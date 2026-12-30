@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    overflow: hidden;
+  }
+  canvas#stage { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<script src="three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var canvas = document.getElementById('stage');
+  var bridge = window.NovaUltronBridge || null;
+  var failed = false;
+  var readySent = false;
+
+  function reportFailed() {
+    if (failed) return;
+    failed = true;
+    try { if (bridge && bridge.failed) bridge.failed(); } catch (e) { }
+  }
+  function reportReady() {
+    if (readySent || failed) return;
+    readySent = true;
+    try { if (bridge && bridge.ready) bridge.ready(); } catch (e) { }
+  }
+
+  var T = window.THREE;
+  if (!T) { reportFailed(); return; }
+
+  var lowPower = false;
+  try { if (bridge && bridge.lowPower) lowPower = !!bridge.lowPower(); } catch (e) { }
+
+  var renderer = null;
+  try {
+    renderer = new T.WebGLRenderer({
+      canvas: canvas,
+      alpha: true,
+      antialias: !lowPower,
+      powerPreference: lowPower ? 'default' : 'high-performance'
+    });
+  } catch (e) { renderer = null; }
+  if (!renderer || !renderer.getContext()) { reportFailed(); return; }
+
+  renderer.setClearColor(0x000000, 0);
+  try {
+    if (T.sRGBEncoding !== undefined) renderer.outputEncoding = T.sRGBEncoding;
+    if (T.ACESFilmicToneMapping !== undefined) {
+      renderer.toneMapping = T.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.14;
+    }
+  } catch (e) { }
+
+  var scene = new T.Scene();
+  var camera = new T.PerspectiveCamera(38, 1, 0.1, 60);
+  camera.position.set(0, 0.05, 5.4);
+
+  function glowTexture() {
+    var c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    var ctx = c.getContext('2d');
+    var gr = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+    gr.addColorStop(0, 'rgba(255,64,78,0.95)');
+    gr.addColorStop(0.22, 'rgba(255,40,58,0.55)');
+    gr.addColorStop(0.52, 'rgba(255,22,42,0.18)');
+    gr.addColorStop(1, 'rgba(255,0,20,0)');
+    ctx.fillStyle = gr;
+    ctx.fillRect(0, 0, 256, 256);
+    return new T.CanvasTexture(c);
+  }
+
+  scene.add(new T.AmbientLight(0x4a1018, 0.9));
+
+  var key = new T.DirectionalLight(0xffd8d8, 1.45);
+  key.position.set(3.2, 4.2, 5.5);
+  scene.add(key);
+
+  var rim = new T.PointLight(0xff2233, 2.4, 12, 2);
+  rim.position.set(-3, -1, 2.5);
+  scene.add(rim);
+
+  var rim2 = new T.PointLight(0xff7a52, 1.35, 10, 2);
+  rim2.position.set(2.8, -2.2, -2);
+  scene.add(rim2);
+
+  var orb = new T.Group();
+  scene.add(orb);
+
+  var coreMat = new T.MeshStandardMaterial({
+    color: 0x2a0206,
+    emissive: 0xff1626,
+    emissiveIntensity: 1.9,
+    roughness: 0.24,
+    metalness: 0.42
+  });
+  var core = new T.Mesh(new T.SphereGeometry(0.78, 64, 48), coreMat);
+  orb.add(core);
+
+  var shellMat = new T.MeshStandardMaterial({
+    color: 0x1a0004,
+    emissive: 0xb00a1c,
+    emissiveIntensity: 0.72,
+    roughness: 0.08,
+    metalness: 0.9,
+    transparent: true,
+    opacity: 0.32,
+    depthWrite: false,
+    side: T.DoubleSide
+  });
+  var shell = new T.Mesh(new T.SphereGeometry(1.05, 64, 48), shellMat);
+  orb.add(shell);
+
+  var wireMat = new T.MeshBasicMaterial({
+    color: 0xff3346,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.15
+  });
+  var wire = new T.Mesh(new T.SphereGeometry(1.09, 20, 14), wireMat);
+  orb.add(wire);
+
+  var glowMat = new T.SpriteMaterial({
+    map: glowTexture(),
+    color: 0xff2035,
+    transparent: true,
+    opacity: 0.82,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    depthTest: false
+  });
+  var glow = new T.Sprite(glowMat);
+  glow.scale.set(4.8, 4.8, 1);
+  glow.position.z = -0.4;
+  glow.renderOrder = -1;
+  orb.add(glow);
+
+  var ringSpecs = [
+    { r: 1.5, tube: 0.016, rx: 1.15, ry: 0.2, sp: 0.55 },
+    { r: 1.82, tube: 0.021, rx: 0.55, ry: 0.9, sp: -0.42 },
+    { r: 2.18, tube: 0.013, rx: 1.45, ry: 1.25, sp: 0.28 }
+  ];
+  var rings = [];
+  for (var i = 0; i < ringSpecs.length; i++) {
+    var spec = ringSpecs[i];
+    var rm = new T.MeshStandardMaterial({
+      color: 0x2b0609,
+      emissive: 0xff2438,
+      emissiveIntensity: 1.15,
+      metalness: 0.85,
+      roughness: 0.26,
+      transparent: true,
+      opacity: 0.9
+    });
+    var ring = new T.Mesh(new T.TorusGeometry(spec.r, spec.tube, 10, 96), rm);
+    ring.userData = spec;
+    orb.add(ring);
+    rings.push(ring);
+  }
+
+  var nodes = [];
+  var nodeCount = lowPower ? 6 : 9;
+  for (var n = 0; n < nodeCount; n++) {
+    var nm = new T.MeshBasicMaterial({
+      color: n % 3 === 0 ? 0xffd2c8 : 0xff4050,
+      transparent: true,
+      opacity: 0.95
+    });
+    var node = new T.Mesh(new T.SphereGeometry(0.042 + (n % 3) * 0.014, 12, 12), nm);
+    orb.add(node);
+    nodes.push({
+      mesh: node,
+      r: 1.55 + (n % 4) * 0.22,
+      sp: 0.4 + (n % 5) * 0.12,
+      ph: n * 0.7,
+      tilt: 0.28 + (n % 3) * 0.22
+    });
+  }
+
+  var pCount = lowPower ? 44 : 92;
+  var positions = new Float32Array(pCount * 3);
+  for (var p = 0; p < pCount; p++) {
+    var u = Math.random() * 2 - 1;
+    var a = Math.random() * Math.PI * 2;
+    var s = Math.sqrt(Math.max(0, 1 - u * u));
+    var rad = 1.28 + Math.random() * 1.25;
+    positions[p * 3] = Math.cos(a) * s * rad;
+    positions[p * 3 + 1] = u * rad;
+    positions[p * 3 + 2] = Math.sin(a) * s * rad;
+  }
+  var pGeo = new T.BufferGeometry();
+  pGeo.setAttribute('position', new T.BufferAttribute(positions, 3));
+  var pMat = new T.PointsMaterial({
+    color: 0xff4658,
+    size: 0.036,
+    sizeAttenuation: true,
+    transparent: true,
+    opacity: 0.72,
+    blending: T.AdditiveBlending,
+    depthWrite: false
+  });
+  var dust = new T.Points(pGeo, pMat);
+  orb.add(dust);
+
+  var lastW = -1;
+  var lastH = -1;
+  function resize() {
+    var w = canvas.clientWidth;
+    var h = canvas.clientHeight;
+    if (w < 2 || h < 2) return;
+    lastW = w;
+    lastH = h;
+    var dpr = Math.min(window.devicePixelRatio || 1, lowPower ? 1.25 : 2);
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  var pulse = 0;
+  window.novaUltronPulse = function () { pulse = 1; };
+
+  var last = 0;
+  var t = 0;
+
+  function animate(now) {
+    if (failed) return;
+    requestAnimationFrame(animate);
+    if (!now) now = performance.now();
+    if (!last) last = now;
+    var dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    t += dt;
+
+    if (canvas.clientWidth !== lastW || canvas.clientHeight !== lastH) resize();
+    if (lastW < 2 || lastH < 2) return;
+
+    var mic = 0;
+    var voice = 0;
+    var state = 'IDLE';
+    try {
+      if (bridge && bridge.levels) {
+        var parts = String(bridge.levels() || '').split(',');
+        mic = parseFloat(parts[0]) || 0;
+        voice = parseFloat(parts[1]) || 0;
+      }
+    } catch (e) { }
+    try { if (bridge && bridge.state) state = String(bridge.state() || 'IDLE'); } catch (e) { }
+
+    var speaking = state === 'SPEAKING';
+    var listening = state === 'LISTENING';
+    var level = Math.max(0, Math.min(1, speaking ? voice : (listening ? mic : 0)));
+    pulse = Math.max(0, pulse - dt * 2.6);
+    var p = pulse * pulse;
+
+    var tx = 0;
+    var ty = 0;
+    try {
+      if (bridge && bridge.tiltX) tx = Number(bridge.tiltX()) || 0;
+      if (bridge && bridge.tiltY) ty = Number(bridge.tiltY()) || 0;
+    } catch (e) { }
+
+    var breathe = 1 + 0.025 * Math.sin(t * 2.2) + level * 0.07 + p * 0.08;
+    orb.scale.setScalar(breathe);
+    orb.position.y = Math.sin(t * 1.05) * 0.07;
+    orb.rotation.y += dt * (0.28 + level * 0.4) + (tx * 0.55 - orb.rotation.y) * Math.min(1, dt * 3);
+    orb.rotation.x += dt * 0.05 + (-ty * 0.4 - orb.rotation.x) * Math.min(1, dt * 3);
+
+    coreMat.emissiveIntensity = 1.7 + 0.5 * Math.sin(t * 2.8) + level * 1.7 + p * 1.5;
+    shellMat.emissiveIntensity = 0.62 + 0.3 * Math.sin(t * 2.1 + 1.2) + level * 0.8;
+    shellMat.opacity = 0.28 + 0.06 * Math.sin(t * 1.7);
+    glowMat.opacity = 0.6 + 0.16 * Math.sin(t * 2.4) + level * 0.28 + p * 0.25;
+    glow.scale.setScalar(4.7 + breathe * 0.25 + level * 0.5);
+    rim.intensity = 2.2 + 0.9 * Math.sin(t * 3.0) + level * 1.6;
+    rim2.intensity = 1.25 + 0.45 * Math.sin(t * 2.2 + 0.8) + level * 0.8;
+    wireMat.opacity = 0.12 + 0.05 * Math.sin(t * 2.6) + level * 0.12;
+    wire.rotation.y = -t * 0.24;
+    wire.rotation.x = t * 0.09;
+
+    for (var i = 0; i < rings.length; i++) {
+      var ring = rings[i];
+      var rs = ring.userData;
+      ring.rotation.x = rs.rx + Math.sin(t * rs.sp + i) * 0.28;
+      ring.rotation.y = rs.ry + t * rs.sp * 0.55;
+      ring.rotation.z = t * rs.sp * 0.35;
+    }
+
+    for (var k = 0; k < nodes.length; k++) {
+      var nd = nodes[k];
+      var ang = t * nd.sp + nd.ph;
+      nd.mesh.position.set(
+        Math.cos(ang) * nd.r,
+        Math.sin(ang * 0.7 + nd.ph) * nd.tilt,
+        Math.sin(ang) * nd.r
+      );
+      var ns = 1 + 0.35 * Math.sin(t * 4 + k) + level * 0.6;
+      nd.mesh.scale.setScalar(ns);
+    }
+
+    dust.rotation.y = t * 0.12;
+    dust.rotation.x = Math.sin(t * 0.3) * 0.15;
+    dust.scale.setScalar(1 + level * 0.06);
+
+    renderer.render(scene, camera);
+    if (!readySent) reportReady();
+  }
+
+  window.addEventListener('error', function () { reportFailed(); });
+  try {
+    requestAnimationFrame(animate);
+  } catch (e) {
+    reportFailed();
+  }
+})();
+</script>
+</body>
+</html>

@@ -85,6 +85,9 @@ class LiveSession(
     var resumptionHandle: String? = null
         private set
 
+    val voiceName: String
+        get() = voice
+
     @Volatile
     var active = false
         private set

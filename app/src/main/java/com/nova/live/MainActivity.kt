@@ -555,6 +555,21 @@ class MainActivity : Activity() {
                     } catch (_: Throwable) {
                     }
                 }
+                val live = session
+                if (userWantsSession && !chatOnly && live != null && sessionReady) {
+                    val wantVoice = Prefs.get(this).getString(Prefs.KEY_VOICE, Prefs.DEFAULT_VOICE)
+                        ?: Prefs.DEFAULT_VOICE
+                    if (wantVoice != live.voiceName) {
+                        val handle = live.resumptionHandle
+                        main.postDelayed({
+                            if (isDestroyed || !userWantsSession) return@postDelayed
+                            if (session === live && sessionReady) {
+                                setStatus("VOICE SWITCH…")
+                                connectWebSocket(handle)
+                            }
+                        }, 900L)
+                    }
+                }
             }
         }
         registerTalkShortcut()

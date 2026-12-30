@@ -46,6 +46,17 @@ class HeroAvatarView(context: Context) : FrameLayout(context) {
     private var web: WebView? = null
     private var overlay: TouchOverlay? = null
 
+    @Volatile
+    private var tiltXValue: Float = 0f
+
+    @Volatile
+    private var tiltYValue: Float = 0f
+
+    private var ultronMode = false
+    private var ultronReady = false
+    private var ultronFailed = false
+    private var ultronWeb: WebView? = null
+
     var state: OrbView.State
         get() = stateValue
         set(value) {
@@ -82,7 +93,10 @@ class HeroAvatarView(context: Context) : FrameLayout(context) {
         set(value) {
             val v = value.lowercase(java.util.Locale.US)
             field = v
+            ultronMode = v == UltronCore.PERSONA_ID
+            if (ultronMode) ensureUltronWeb()
             pushPersona(v)
+            applyUltronMode()
         }
 
     init {
@@ -107,6 +121,12 @@ class HeroAvatarView(context: Context) : FrameLayout(context) {
         if (paused == value) return
         paused = value
         syncFallback()
+        try {
+            ultronWeb?.let { wv ->
+                if (paused || !ultronMode) wv.onPause() else wv.onResume()
+            }
+        } catch (_: Throwable) {
+        }
         if (!pageReady || !stageOk) {
             pushPaused(value)
             return
@@ -128,14 +148,32 @@ class HeroAvatarView(context: Context) : FrameLayout(context) {
     }
 
     private fun syncFallback() {
-        val live3d = stageOk && !failed
+        val orbLive = ultronMode && ultronReady && !ultronFailed
+        val heroLive = !ultronMode && stageOk && !failed
+        val live3d = orbLive || heroLive
         fallback.visibility = if (live3d) View.GONE else View.VISIBLE
         fallback.setPaused(paused || live3d)
+        try {
+            ultronWeb?.visibility = if (orbLive) View.VISIBLE else View.INVISIBLE
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun applyUltronMode() {
+        if (ultronMode) ensureUltronWeb()
+        try {
+            ultronWeb?.let { wv ->
+                if (ultronMode && !paused) wv.onResume() else wv.onPause()
+            }
+        } catch (_: Throwable) {
+        }
+        syncFallback()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        syncFallback()
+        if (ultronMode) ensureUltronWeb()
+        applyUltronMode()
     }
 
     override fun onDetachedFromWindow() {
@@ -153,12 +191,80 @@ class HeroAvatarView(context: Context) : FrameLayout(context) {
         pageReady = false
         stageOk = false
         failed = false
+        ultronWeb?.let {
+            try {
+                removeView(it)
+            } catch (_: Throwable) {
+            }
+            try {
+                it.destroy()
+            } catch (_: Throwable) {
+            }
+        }
+        ultronWeb = null
+        ultronReady = false
+        ultronFailed = false
         try {
             fallback.setPaused(false)
             fallback.visibility = View.VISIBLE
         } catch (_: Throwable) {
         }
         super.onDetachedFromWindow()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun ensureUltronWeb() {
+        if (ultronWeb != null || ultronFailed) return
+        val wv = try {
+            WebView(context).apply {
+                setBackgroundColor(Color.TRANSPARENT)
+                setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                settings.javaScriptEnabled = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.domStorageEnabled = false
+                settings.setSupportZoom(false)
+                settings.builtInZoomControls = false
+                settings.displayZoomControls = false
+                isVerticalScrollBarEnabled = false
+                isHorizontalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                isFocusable = false
+                isFocusableInTouchMode = false
+                isClickable = false
+                isLongClickable = false
+                setOnTouchListener { _, _ -> true }
+                visibility = View.INVISIBLE
+                addJavascriptInterface(UltronBridge(), "NovaUltronBridge")
+                loadUrl("file:///android_asset/avatar/ultron3d.html")
+            }
+        } catch (t: Throwable) {
+            Log.e("NovaHero", "ultron 3d init failed", t)
+            ultronFailed = true
+            return
+        }
+        ultronWeb = wv
+        val overlayIndex = if (overlay != null) indexOfChild(overlay) else childCount
+        try {
+            addView(wv, overlayIndex.coerceIn(1, childCount), LayoutParams(
+                LayoutParams.MATCH_PARENT,
+                LayoutParams.MATCH_PARENT
+            ))
+        } catch (t: Throwable) {
+            Log.e("NovaHero", "ultron 3d attach failed", t)
+            ultronFailed = true
+            try {
+                wv.destroy()
+            } catch (_: Throwable) {
+            }
+            ultronWeb = null
+        }
+    }
+
+    private fun setTilt(nx: Float, ny: Float) {
+        tiltXValue = nx
+        tiltYValue = ny
+        pushTilt(nx, ny)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -279,10 +385,68 @@ class HeroAvatarView(context: Context) : FrameLayout(context) {
     }
 
     private fun pushTap() {
+        try {
+            ultronWeb?.evaluateJavascript("window.novaUltronPulse && window.novaUltronPulse()", null)
+        } catch (_: Throwable) {
+        }
         if (!pageReady) return
         try {
             web?.evaluateJavascript("window.novaTap && window.novaTap()", null)
         } catch (_: Throwable) {
+        }
+    }
+
+    inner class UltronBridge {
+        @JavascriptInterface
+        fun levels(): String =
+            micValue.coerceIn(0f, 1f).toString() + "," + voiceValue.coerceIn(0f, 1f).toString()
+
+        @JavascriptInterface
+        fun lowPower(): Boolean =
+            try {
+                (appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
+            } catch (_: Throwable) {
+                false
+            }
+
+        @JavascriptInterface
+        fun state(): String = stateValue.name
+
+        @JavascriptInterface
+        fun tiltX(): Float = tiltXValue + 0f
+
+        @JavascriptInterface
+        fun tiltY(): Float = tiltYValue + 0f
+
+        @JavascriptInterface
+        fun ready() {
+            post {
+                if (ultronWeb == null) return@post
+                ultronReady = true
+                ultronFailed = false
+                try {
+                    ultronWeb?.visibility =
+                        if (ultronMode) View.VISIBLE else View.INVISIBLE
+                    if (ultronMode && !paused) ultronWeb?.onResume() else ultronWeb?.onPause()
+                } catch (_: Throwable) {
+                }
+                syncFallback()
+            }
+        }
+
+        @JavascriptInterface
+        fun failed() {
+            post {
+                if (ultronWeb == null) return@post
+                ultronReady = false
+                ultronFailed = true
+                try {
+                    ultronWeb?.visibility = View.INVISIBLE
+                    ultronWeb?.onPause()
+                } catch (_: Throwable) {
+                }
+                syncFallback()
+            }
         }
     }
 
@@ -363,7 +527,7 @@ class HeroAvatarView(context: Context) : FrameLayout(context) {
                             lastPush = now
                             val nx = (dx / (width.coerceAtLeast(1) * 0.5f)).coerceIn(-1f, 1f)
                             val ny = (dy / (height.coerceAtLeast(1) * 0.5f)).coerceIn(-1f, 1f)
-                            pushTilt(nx, ny)
+                            setTilt(nx, ny)
                         }
                     }
                 }
@@ -380,12 +544,12 @@ class HeroAvatarView(context: Context) : FrameLayout(context) {
                         } catch (_: Throwable) {
                         }
                     } else {
-                        pushTilt(0f, 0f)
+                        setTilt(0f, 0f)
                     }
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     dragging = false
-                    pushTilt(0f, 0f)
+                    setTilt(0f, 0f)
                 }
             }
             return true
