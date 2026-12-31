@@ -56,10 +56,21 @@ object LocalCommands {
 
     fun tryHandle(context: Context, input: String, onReply: (String) -> Unit): Boolean {
         val appCtx = context.applicationContext
+        if (UltronCore.pilotPanic(input)) {
+            val stop = Action("pilot", JSONObject().put("action", "stop").put("reason", "panic"))
+            runAction(appCtx, stop, onReply)
+            return true
+        }
         val personaCmd = UltronCore.personaCommand(input)
         if (personaCmd == "on" ||
             (personaCmd == "off" && Prefs.persona(appCtx).id == UltronCore.PERSONA_ID)
         ) {
+            if (personaCmd == "off" && UltronPilot.active) {
+                try {
+                    UltronPilot.command(appCtx, JSONObject().put("action", "stop").put("reason", "persona_off"))
+                } catch (_: Throwable) {
+                }
+            }
             val action = Action(
                 "persona",
                 JSONObject()

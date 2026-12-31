@@ -54,6 +54,8 @@ object Prefs {
     const val KEY_TRIAGE_URGENT_ALERTS = "triage_urgent_alerts"
     const val KEY_CALL_BLOCK_SPAM = "call_block_spam"
     const val KEY_CALL_SPAM_DB = "call_spam_db"
+    const val KEY_ULTRON_PILOT_MODE = "ultron_pilot_mode"
+    const val KEY_ULTRON_PILOT_ALLOWLIST = "ultron_pilot_allowlist"
     const val KEY_OPENCODE_MODEL = "opencode_model"
     const val DEFAULT_OPENCODE_MODEL = "opencode/deepseek-v4.1-flash-free"
     const val KEY_AVATAR_OUTFIT = "avatar_outfit"
@@ -373,6 +375,24 @@ object Prefs {
 
     fun bargeInEnabled(ctx: Context): Boolean =
         get(ctx).getBoolean(KEY_BARGE_IN, true)
+
+    fun ultronPilotMode(ctx: Context): String =
+        UltronPilotPolicy.normalizeMode(get(ctx).getString(KEY_ULTRON_PILOT_MODE, UltronPilotPolicy.MODE_AUTO))
+
+    fun setUltronPilotMode(ctx: Context, mode: String): String {
+        val normalized = UltronPilotPolicy.normalizeMode(mode)
+        get(ctx).edit().putString(KEY_ULTRON_PILOT_MODE, normalized).apply()
+        return normalized
+    }
+
+    fun ultronPilotAllowlist(ctx: Context): String =
+        get(ctx).getString(KEY_ULTRON_PILOT_ALLOWLIST, "")?.trim().orEmpty()
+
+    fun setUltronPilotAllowlist(ctx: Context, raw: String): List<String> {
+        val list = UltronPilotPolicy.parseAllowlist(raw)
+        get(ctx).edit().putString(KEY_ULTRON_PILOT_ALLOWLIST, list.joinToString(",")).apply()
+        return list
+    }
 
     fun agentMaxSteps(ctx: Context): Int =
         get(ctx).getInt(KEY_AGENT_MAX_STEPS, 50).coerceIn(1, 50)

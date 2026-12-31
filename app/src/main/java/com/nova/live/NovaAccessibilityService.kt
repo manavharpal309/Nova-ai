@@ -114,6 +114,101 @@ class NovaAccessibilityService : AccessibilityService() {
         return clickNode(node)
     }
 
+    fun longPressAt(x: Float, y: Float, durationMs: Long = 650L): Boolean {
+        val path = Path().apply { moveTo(x, y) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(
+                GestureDescription.StrokeDescription(
+                    path, 0, durationMs.coerceIn(400L, 2000L)
+                )
+            )
+            .build()
+        return dispatchGesture(gesture, null, null)
+    }
+
+    fun longPressByText(query: String, durationMs: Long = 650L): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return false
+        val matches = mutableListOf<AccessibilityNodeInfo>()
+        walk(root) { node ->
+            val label = labels(node).joinToString(" ")
+            if (label.lowercase().contains(q) && node.isVisibleToUser) matches.add(node)
+        }
+        val node = matches.firstOrNull() ?: return false
+        var cur: AccessibilityNodeInfo? = node
+        var depth = 0
+        while (cur != null && depth < 5) {
+            if (cur.isLongClickable) {
+                if (cur.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)) return true
+            }
+            val parent = try {
+                cur.parent
+            } catch (_: Throwable) {
+                null
+            }
+            cur = parent
+            depth++
+        }
+        val rect = Rect()
+        node.getBoundsInScreen(rect)
+        if (rect.width() > 0 && rect.height() > 0) {
+            return longPressAt(rect.centerX().toFloat(), rect.centerY().toFloat(), durationMs)
+        }
+        return false
+    }
+
+    fun pressKey(rawKey: String): Boolean {
+        val key = rawKey.trim().lowercase()
+        try {
+            val root = rootInActiveWindow ?: return false
+            var focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            if (focused == null || (!isEditable(focused) && focused.text.isNullOrEmpty())) {
+                focused = findEditable(root) ?: focused
+            }
+            when (key) {
+                "enter", "done", "go", "search", "send", "next" -> {
+                    if (focused != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        try {
+                            if (focused.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) return true
+                        } catch (_: Throwable) {
+                        }
+                    }
+                    val labels = when (key) {
+                        "search" -> listOf("search", "खोजें", "खोज", "find")
+                        "send" -> listOf("send", "भेजें", "post", "share")
+                        "next" -> listOf("next", "आगे", "continue")
+                        "done" -> listOf("done", "ok", "हो गया", "save")
+                        else -> listOf("enter", "go", "ok", "done")
+                    }
+                    return labels.any { label -> tapByText(label) }
+                }
+                "delete", "backspace" -> {
+                    if (focused == null) return false
+                    val cur = focused.text?.toString().orEmpty()
+                    if (cur.isEmpty()) return false
+                    val args = Bundle().apply {
+                        putCharSequence(
+                            AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                            cur.dropLast(1)
+                        )
+                    }
+                    return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                }
+                "clear" -> {
+                    if (focused == null) return false
+                    val args = Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
+                    }
+                    return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                }
+                else -> return false
+            }
+        } catch (_: Throwable) {
+            return false
+        }
+    }
+
     fun tapWhatsAppSend(): Boolean {
         val root = rootInActiveWindow ?: return false
         val pkg = root.packageName?.toString().orEmpty()

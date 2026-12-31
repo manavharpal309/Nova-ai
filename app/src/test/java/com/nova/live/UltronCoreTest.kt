@@ -72,4 +72,17 @@ class UltronCoreTest {
         assertFalse(UltronCore.isRiskyLabel("Next"))
         assertFalse(UltronCore.isRiskyLabel(""))
     }
+
+    @Test
+    fun pilotPanicStopsOnCommandPhrases() {
+        assertTrue(UltronCore.pilotPanic("Ultron stop"))
+        assertTrue(UltronCore.pilotPanic("ultron abhi ruko"))
+        assertTrue(UltronCore.pilotPanic("Pilot ruko!"))
+        assertTrue(UltronCore.pilotPanic("stop ultron"))
+        assertTrue(UltronCore.pilotPanic("Ultron freeze"))
+        assertFalse(UltronCore.pilotPanic("ultron kya hai"))
+        assertFalse(UltronCore.pilotPanic("ultron ko band karo"))
+        assertFalse(UltronCore.pilotPanic("ruko"))
+        assertFalse(UltronCore.pilotPanic(""))
+    }
 }

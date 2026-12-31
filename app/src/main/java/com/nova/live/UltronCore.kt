@@ -50,6 +50,21 @@ object UltronCore {
 
     private val PASSWORD_VARIATIONS = setOf(0x80, 0x90, 0xe0, 0x10)
 
+    private val PILOT_PANIC = listOf(
+        Regex("""\b(?:ultron|pilot)\s+(?:stop|ruko|ruk|roko|freeze|halt)\b"""),
+        Regex("""\b(?:stop|ruko|roko|halt|freeze)\s+(?:ultron|pilot)\b"""),
+        Regex("""\bultron\s+abhi\s+(?:ruko|ruk|stop)\b""")
+    )
+
+    fun pilotPanic(raw: String): Boolean {
+        val text = raw.trim().lowercase(Locale.ROOT)
+            .replace(Regex("[?!।,.;:]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (text.isEmpty() || text.length > 80) return false
+        return PILOT_PANIC.any { it.containsMatchIn(text) }
+    }
+
     fun personaCommand(raw: String): String? {
         val text = raw.trim().lowercase(Locale.ROOT)
             .replace(Regex("[?!।,.;:]+"), " ")

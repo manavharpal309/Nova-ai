@@ -139,6 +139,68 @@ object ScreenVision {
         }
     }
 
+    fun locate(context: Context, description: String, callback: (JSONObject) -> Unit) {
+        val appCtx = context.applicationContext
+        val desc = description.trim()
+        if (desc.isEmpty()) {
+            callback(fail("describe is required: kis element par tap karna hai batao."))
+            return
+        }
+        val svc = NovaAccessibilityService.instance
+        if (!NovaAccessibilityService.isEnabled(appCtx) || svc == null) {
+            callback(needsAccessibility())
+            return
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            callback(fail("Vision locate needs Android 11 or newer with Nova accessibility enabled."))
+            return
+        }
+        svc.captureScreen { bitmap, error ->
+            if (bitmap == null) {
+                callback(fail(error ?: "Screen capture failed"))
+                return@captureScreen
+            }
+            worker.execute {
+                val result = try {
+                    if (LlmRouter.geminiKeys(appCtx).isEmpty()) {
+                        throw IllegalStateException("Vision ke liye Gemini API key chahiye (Nova Settings).")
+                    }
+                    val apiKey = Prefs.apiKey(appCtx)
+                    val prompt = "You are a phone UI grounding model. Look at this screenshot and locate the UI element matching: \"$desc\". " +
+                        "Pick the center of the tappable element (button, icon, field, text). " +
+                        "Reply with ONLY JSON: {\"found\":true,\"x\":0.0,\"y\":0.0,\"label\":\"short label\"} " +
+                        "where x and y are normalized 0..1 from the top-left of the image. " +
+                        "If no matching element is visible reply ONLY {\"found\":false}."
+                    val raw = callGemini(apiKey, prompt, bitmap)
+                    val point = VisionCore.parsePoint(raw)
+                    if (point.found) {
+                        JSONObject()
+                            .put("ok", true)
+                            .put("found", true)
+                            .put("x", point.x)
+                            .put("y", point.y)
+                            .put("label", point.label)
+                            .put("raw", raw.take(300))
+                    } else {
+                        JSONObject()
+                            .put("ok", false)
+                            .put("found", false)
+                            .put("error", "Screen par \"$desc\" nahi mila.")
+                            .put("raw", raw.take(300))
+                    }
+                } catch (t: Throwable) {
+                    fail("Vision locate failed: ${t.message ?: t.javaClass.simpleName}")
+                } finally {
+                    try {
+                        bitmap.recycle()
+                    } catch (_: Throwable) {
+                    }
+                }
+                main.post { callback(result) }
+            }
+        }
+    }
+
     private fun translateText(
         context: Context,
         svc: NovaAccessibilityService,
