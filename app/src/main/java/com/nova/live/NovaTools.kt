@@ -628,10 +628,49 @@ object NovaTools {
                     .put("max_scrolls", prop("INTEGER", "Max scrolls for scroll_find, max 8"))
                     .put("describe", prop("STRING", "Visual description for vision_tap, e.g. 'blue Send button'"))
                     .put("question", prop("STRING", "Question for vision_read about the screen"))
-                    .put("steps", prop("ARRAY", "Ordered steps for plan/run; each is an object with action + params"))
+                    .put(
+                        "steps",
+                        arrayOfObjectsProp(
+                            "Ordered steps for plan/run; each is an object with action + params",
+                            JSONObject()
+                                .put("action", prop("STRING", "Step action", listOf("tap", "click", "type", "type_text", "input", "swipe", "scroll", "long_press", "drag", "key", "launch", "deep_link", "clipboard_get", "clipboard_set", "wait", "read", "screen_text", "scroll_find", "vision_tap", "vision_read", "global", "back", "home", "recents", "notifications")))
+                                .put("text", prop("STRING", "Text to tap, type, clipboard_set or scroll_find"))
+                                .put("x", prop("NUMBER", "X coordinate in pixels"))
+                                .put("y", prop("NUMBER", "Y coordinate in pixels"))
+                                .put("direction", prop("STRING", "Swipe/scroll direction", listOf("up", "down", "left", "right")))
+                                .put("x1", prop("NUMBER", "Start X"))
+                                .put("y1", prop("NUMBER", "Start Y"))
+                                .put("x2", prop("NUMBER", "End X"))
+                                .put("y2", prop("NUMBER", "End Y"))
+                                .put("duration_ms", prop("INTEGER", "Gesture duration in ms"))
+                                .put("name", prop("STRING", "Global action or key name"))
+                                .put("app_name", prop("STRING", "App name or package for launch"))
+                                .put("url", prop("STRING", "URL for deep_link"))
+                                .put("for", prop("STRING", "Wait for this text to appear"))
+                                .put("ms", prop("INTEGER", "Wait duration in ms"))
+                                .put("timeout_ms", prop("INTEGER", "Max wait timeout in ms"))
+                                .put("max_scrolls", prop("INTEGER", "Max scrolls, max 8"))
+                                .put("describe", prop("STRING", "Visual description for vision_tap"))
+                                .put("question", prop("STRING", "Question for vision_read")),
+                            listOf("action")
+                        )
+                    )
                     .put("verify", prop("BOOLEAN", "If true, report whether screen changed after the action"))
                     .put("continue_on_error", prop("BOOLEAN", "For action=run: continue remaining steps after one fails"))
                     .put("limit", prop("INTEGER", "For action=audit: number of entries"))
+            )
+        )
+        .put(
+            function(
+                "mission",
+                "Ultron Overdrive mission engine (Ultron mode only): launches long-horizon autonomous missions that run in the background with up to 120 steps and 30 minutes, persistent mission records and tactical notes. action=start needs goal and returns immediately with a mission id; action=status shows progress; action=list shows all missions; action=note saves a tactical note; action=notes lists notes; action=pause/abort cancels the running mission; action=resume restarts a paused mission from its checkpoint; action=clear removes finished missions. Only power tools are available inside a mission; Nova's routine tools are disabled.",
+                JSONObject()
+                    .put("action", prop("STRING", "Mission action", listOf("start", "status", "list", "note", "notes", "pause", "abort", "resume", "clear")))
+                    .put("goal", prop("STRING", "Complete mission objective for action=start"))
+                    .put("id", prop("STRING", "Mission id for status/note/pause/abort/resume; defaults to the active/latest mission"))
+                    .put("max_steps", prop("INTEGER", "Max tool steps, 10 to 120, default 80"))
+                    .put("text", prop("STRING", "Tactical note text for action=note")),
+                listOf("action")
             )
         )
         .put(
@@ -1640,12 +1679,17 @@ object NovaTools {
 
     fun declarationsFor(query: String?): JSONArray {
         val all = declarations()
+        val ultron = UltronSuite.isUltronMode()
         val wanted = ToolSelector.select(query)
         val out = JSONArray()
         for (i in 0 until all.length()) {
             val decl = all.optJSONObject(i) ?: continue
             val name = decl.optString("name", "")
-            if (name in wanted || ToolSelector.isDynamic(name)) out.put(decl)
+            if (ultron) {
+                if (UltronSuite.isPowerTool(name)) out.put(decl)
+            } else if (name in wanted || ToolSelector.isDynamic(name)) {
+                out.put(decl)
+            }
         }
         return if (out.length() > 0) out else all
     }
@@ -1657,7 +1701,22 @@ object NovaTools {
             enumValues.forEach { arr.put(it) }
             o.put("enum", arr)
         }
+        if (type == "ARRAY") o.put("items", JSONObject().put("type", "STRING"))
         return o
+    }
+
+    private fun arrayOfObjectsProp(
+        description: String,
+        itemProps: JSONObject,
+        required: List<String> = emptyList()
+    ): JSONObject {
+        val items = JSONObject().put("type", "OBJECT").put("properties", itemProps)
+        if (required.isNotEmpty()) {
+            val req = JSONArray()
+            required.forEach { req.put(it) }
+            items.put("required", req)
+        }
+        return JSONObject().put("type", "ARRAY").put("description", description).put("items", items)
     }
 
     private fun function(
@@ -1722,7 +1781,7 @@ object ToolRunner {
         "summarize_link", "doc_chat",
         "security_recon", "github", "visual_memory", "study", "portfolio", "travel",
         "relationship", "media_cast", "plugin_store", "medication",
-        "pilot"
+        "pilot", "mission"
     )
     private val worker: ExecutorService = Executors.newCachedThreadPool()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -1741,6 +1800,10 @@ object ToolRunner {
         val appContext = context.applicationContext
         VoiceGuardian.gateTool(appContext, name)?.let { blocked ->
             mainHandler.post { callback(blocked) }
+            return
+        }
+        UltronSuite.deny(appContext, name)?.let { denied ->
+            mainHandler.post { callback(denied) }
             return
         }
         if (name == "generate_image") {
@@ -2090,6 +2153,10 @@ object ToolRunner {
                 val result = UltronPilot.command(appContext, args)
                 mainHandler.post { callback(result) }
             }
+            "mission" -> worker.execute {
+                val result = UltronMission.command(appContext, args)
+                mainHandler.post { callback(result) }
+            }
             else -> mainHandler.post { callback(execute(appContext, name, args)) }
         }
     }
@@ -2097,6 +2164,7 @@ object ToolRunner {
     fun execute(context: Context, name: String, args: JSONObject): JSONObject {
         UltronTaskAnimator.triggerTool(name, args)
         VoiceGuardian.gateTool(context, name)?.let { return it }
+        UltronSuite.deny(context, name)?.let { return it }
         return try {
         when (name) {
             "open_app" -> openApp(context, args)
@@ -2226,6 +2294,7 @@ object ToolRunner {
             "type_text" -> typeText(args)
             "swipe" -> swipe(args)
             "pilot" -> UltronPilot.command(context, args)
+            "mission" -> fail("mission must be called asynchronously")
             "screen_text" -> screenText()
             "screenshot" -> screenshot()
             "device_info" -> deviceInfo(context, args)

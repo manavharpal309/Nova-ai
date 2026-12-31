@@ -60,10 +60,20 @@ object EmotionTools {
                 if (p == null) {
                     fail("persona must be one of: " + Prefs.PERSONAS.joinToString(", ") { "${it.id} (${it.name})" })
                 } else {
+                    val wasUltron = Prefs.persona(context).id == UltronCore.PERSONA_ID
                     Prefs.setPersona(context, p.id)
+                    if (wasUltron && p.id != UltronCore.PERSONA_ID) {
+                        UltronMission.pauseActive(context, "persona_off")
+                        if (UltronPilot.active) {
+                            try {
+                                UltronPilot.command(context, JSONObject().put("action", "stop").put("reason", "persona_off"))
+                            } catch (_: Throwable) {
+                            }
+                        }
+                    }
                     val note = if (p.id == "nova") "Warm girlfriend companion mode."
                     else if (p.id == "pro") "Sharp professional executive mode."
-                    else if (p.id == "ultron") "Ultron mode ON — crimson orb, Ultron theme and phone-control Pilot active."
+                    else if (p.id == "ultron") "Ultron Overdrive ON — crimson orb, power-only toolset, Pilot and background missions active."
                     else "Bold edgy attitude mode."
                     ok(
                         "Persona switched to ${p.name} (${p.tagline}); avatar look is updated now and default voice is ${p.voice}. $note " +

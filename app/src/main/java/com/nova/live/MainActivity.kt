@@ -2807,7 +2807,7 @@ class MainActivity : Activity() {
         }
         val now = SimpleDateFormat("EEEE, d MMMM yyyy, h:mm a", Locale.getDefault()).format(Date())
         val agentMem = AgentEngine.memoryBlock(this)
-        val prompt = Prefs.personaPrompt(this) + "\n\n" + basePrompt + "\n\n" + Prefs.TOOL_GUIDE +
+        val prompt = Prefs.personaPrompt(this) + "\n\n" + basePrompt + "\n\n" + Prefs.toolGuide(this) +
             "\n\n" + EmotionStore.promptBlock(this) +
             "\n\n" + MemoryStore.promptBlock(this, sessionToolQuery) +
             (if (agentMem.isNotBlank()) "\n\n" + agentMem else "") +

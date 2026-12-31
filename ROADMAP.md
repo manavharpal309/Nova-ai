@@ -3,7 +3,7 @@
 Goal: Nova ko reliable personal AI companion + phone agent banane ke liye step-by-step ProMax.
 Constraint: sirf phone (3.7GB RAM, 8 core, ~7.3GB free storage, no PC, no root).
 Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par install + test, phir OTA sync.
-Current: **v2.71 (versionCode 172)** — Ultron Pilot 2.0 + Vision Pilot: Ask/Auto/Observe modes, per-app allowlist, persistent audit log, plan/run batches (max 20 steps), long_press/drag/key/scroll_find/wait/launch/deep_link/clipboard actions, Gemini screen grounding (vision_read/vision_tap), and instant panic stop ("Ultron stop/ruko").
+Current: **v2.72 (versionCode 173)** — Gemini Live ARRAY schema fix + Ultron Overdrive: power-only Ultron toolset (Nova routine tools hidden + blocked in Ultron mode), `mission` engine for background Overdrive missions (up to 120 steps / 30 min, persistent records, tactical notes, pause/abort/resume/clear, self-verify), Ultron tool guide + prompt, panic/persona-off pauses missions, and pilot steps schema items fix that resolves Live close 1007.
 
 ## Shipped (2.37 → 2.71)
 - 2.38: compact tool guide + smart tool loading (speed fix)
@@ -31,6 +31,7 @@ Current: **v2.71 (versionCode 172)** — Ultron Pilot 2.0 + Vision Pilot: Ask/Au
 - 2.68: Ultron mode — crimson Ultron orb (3D WebGL + native fallback), Ultron theme + red orb palette + logo badge, 'Nova Ultron ko bulao' / 'Ultron mode' summon (voice + local command) and 'Ultron ko band karo'/'wapas Nova' dismiss, Ultron Pilot tool (start/stop/status/read/tap/type/swipe/global with STOP overlay + notification, 5-min quiet auto-stop, screen-off stop, banking/payment/password apps blocked, password/PIN/OTP fields never typed, risky send/pay/delete/install taps need confirmation)
 - 2.69: Ultron 3D orb — dedicated Three.js crimson core WebView (ultron3d.html, pulse/tilt/state/mic-reactive, low-RAM aware, native fallback on failure) + Ultron voice changed to Orus + live session voice switch with resumption handle when persona/voice changes
 - 2.70: Ultron orb task animations — 11 task categories (core/scan/execute/search/memory/network/device/voice/security/swarm/evolve), live label pill, distinct 3D FX per category (scanner rings, orb spin, data nodes, uplink lines, swarm satellites, evolve wireframe), hooked into ToolRunner tool calls, AgentEngine runs, UltronPilot actions and voice states
+- 2.72: Fix Gemini Live 1007 (pilot steps ARRAY items schema + defensive ARRAY items) + Ultron Overdrive — power-only Ultron toolset (Nova routine tools disabled in declarations + ToolRunner gate), `mission` tool/engine (background autonomous missions, 120 steps / 30 min, checkpoint resume, tactical notes, persistent list), Overdrive planning/agent prompts, Ultron-specific tool guide, panic/persona-off pauses missions
 - 2.71: Ultron Pilot 2.0 + Vision Pilot — Ask/Auto/Observe policy modes, per-app allowlist with wildcard, 200-entry on-device audit log, plan/run (max 20 steps, continue_on_error, verify), new actions (long_press, drag, key, scroll_find, wait, launch, deep_link, clipboard_get/set, screenshot/screen_off), Gemini screen grounding (vision_read, vision_tap with VisionCore coordinate parsing), masked typed/clipboard text in audit, and instant panic stop ("Ultron stop/ruko")
 
 ## Phase 0 — Base mazboot (abhi)

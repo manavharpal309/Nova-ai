@@ -37,7 +37,8 @@ object AgentEngine {
         val maxSteps: Int? = null,
         val answers: String = "",
         val resume: Boolean = false,
-        val source: String = "chat"
+        val source: String = "chat",
+        val overdrive: Boolean = false
     )
 
     private val READ_ONLY = setOf(
@@ -84,6 +85,12 @@ object AgentEngine {
             "(for example which contact, app or date when there are many possibilities, or an unclear instruction), " +
             "put 1 or 2 concise questions in the clarify array and leave plan empty. " +
             "Do NOT ask questions when a sensible default exists or when the agent can discover the answer with tools like list_apps, list_notes, device_info, calendar, read_notifications or screen_text. " +
+            "Write subtask titles in the user's language (Hindi, Hinglish or English). " +
+            "Reply ONLY with valid JSON, no markdown and no extra text: {\"plan\":[\"subtask 1\",\"subtask 2\"],\"clarify\":[]}"
+
+    private const val OVERDRIVE_PLANNING_SYSTEM =
+        "You are Ultron's Overdrive mission planner. Break the objective into 3 to 8 concrete, ordered subtasks that a phone-control agent can execute autonomously with Ultron power tools (pilot screen control, vision, Termux/system ops, web intel, files). " +
+            "Never ask the user questions: make sensible assumptions and proceed. Do not include routine assistant chores. " +
             "Write subtask titles in the user's language (Hindi, Hinglish or English). " +
             "Reply ONLY with valid JSON, no markdown and no extra text: {\"plan\":[\"subtask 1\",\"subtask 2\"],\"clarify\":[]}"
 
@@ -272,11 +279,12 @@ object AgentEngine {
         val source = cp?.optString("source").orEmpty().ifBlank { p.source }
         val cpState = cp?.optString("state").orEmpty()
 
-        val maxSteps = (p.maxSteps ?: Prefs.agentMaxSteps(ctx)).coerceIn(1, 50)
-        val quickMode = Prefs.agentQuickMode(ctx)
+        val maxStepsCap = if (p.overdrive) 120 else 50
+        val maxSteps = (p.maxSteps ?: if (p.overdrive) 80 else Prefs.agentMaxSteps(ctx)).coerceIn(1, maxStepsCap)
+        val quickMode = if (p.overdrive) false else Prefs.agentQuickMode(ctx)
         var sessionMaxSteps = maxSteps
-        var sessionBudgetMs = Prefs.agentTimeBudgetSec(ctx).coerceIn(30, 600) * 1000L
-        var sessionMaxApi = (maxSteps * 2 + 12).coerceAtMost(140)
+        var sessionBudgetMs = (if (p.overdrive) 1800 else Prefs.agentTimeBudgetSec(ctx).coerceIn(30, 600)) * 1000L
+        var sessionMaxApi = (maxSteps * 2 + 12).coerceAtMost(if (p.overdrive) 300 else 140)
         val runStart = System.currentTimeMillis()
         var sessionSteps = 0
         var apiCalls = 0
@@ -416,7 +424,8 @@ object AgentEngine {
                 "$goal\n\nUser's answers to clarifying questions:\n$persistedAnswers"
             }
             apiCalls++
-            val planningSys = PLANNING_SYSTEM + if (memoryText.isNotBlank()) "\n\n$memoryText" else ""
+            val planningSys = (if (p.overdrive) OVERDRIVE_PLANNING_SYSTEM else PLANNING_SYSTEM) +
+                if (memoryText.isNotBlank()) "\n\n$memoryText" else ""
             val planningContents = JSONArray().put(
                 JSONObject().put("role", "user").put(
                     "parts",
@@ -456,7 +465,7 @@ object AgentEngine {
                         if (s.isNotEmpty()) items.add(s.take(160))
                     }
                 }
-                if (questions.isNotEmpty() && Prefs.agentClarifyEnabled(ctx)) {
+                if (questions.isNotEmpty() && Prefs.agentClarifyEnabled(ctx) && !p.overdrive) {
                     val qs = JSONArray()
                     questions.take(2).forEach { qs.put(it) }
                     clarifyQuestions = qs
@@ -509,7 +518,7 @@ object AgentEngine {
 
                 runningStep = sessionSteps
                 runningMaxSteps = sessionMaxSteps
-                val system = agentSystem(goal, plan, memoryText)
+                val system = agentSystem(goal, plan, memoryText, p.overdrive)
                 val out = LlmRouter.generate(
                     ctx,
                     contents,
@@ -1068,10 +1077,12 @@ object AgentEngine {
 
     private fun verifyDeclarations(): JSONArray {
         val all = NovaTools.declarations()
+        val ultron = UltronSuite.isUltronMode()
         val out = JSONArray()
         for (i in 0 until all.length()) {
             val decl = all.optJSONObject(i) ?: continue
-            if (decl.optString("name") in VERIFY_TOOLS) out.put(decl)
+            val name = decl.optString("name")
+            if (name in VERIFY_TOOLS && (!ultron || UltronSuite.isPowerTool(name))) out.put(decl)
         }
         return out
     }
@@ -1097,9 +1108,9 @@ object AgentEngine {
             )
     }
 
-    private fun agentSystem(goal: String, plan: JSONArray, memoryText: String): String = buildString {
+    private fun agentSystem(goal: String, plan: JSONArray, memoryText: String, overdrive: Boolean = false): String = buildString {
         append(NovaApp.appContext?.let { Prefs.personaPrompt(it) } ?: Prefs.PERSONA)
-            .append("\n\n").append(Prefs.TOOL_GUIDE)
+            .append("\n\n").append(Prefs.toolGuide(NovaApp.appContext))
         append(
             "\n\nYou are now in AUTONOMOUS AGENT MODE. Complete the user's goal step by step using the phone tools until it is fully done. " +
                 "Do not ask the user questions and do not wait for confirmation; make sensible assumptions and proceed. " +
@@ -1111,6 +1122,15 @@ object AgentEngine {
                 "Never call agent_task or agent_control inside agent mode. " +
                 "When the goal is fully done, stop calling tools and reply with a short final summary in the user's language (Hindi, Hinglish or English) saying what you did and the result."
         )
+        if (overdrive) {
+            append(
+                "\n\nULTRON OVERDRIVE MISSION ACTIVE: You are an autonomous Ultron mission with up to 120 steps and 30 minutes. " +
+                    "Use only Ultron power tools; routine Nova tools are disabled. Never ask the user questions — make sensible assumptions and keep going. " +
+                    "For multi-step screen work start the pilot tool (action=start) and use its read/tap/type/swipe/vision actions, then stop it when done. " +
+                    "Save important discoveries with mission action=note. Use termux_run/termux_job, files, web intel and vision when they help. " +
+                    "If a tool fails, try an alternative approach instead of repeating it. Before finishing, verify the result and report a crisp summary."
+            )
+        }
         append("\n\nGOAL: ").append(goal)
         append("\n\nPLAN:\n").append(planText(plan))
         if (memoryText.isNotBlank()) append("\n\n").append(memoryText)
