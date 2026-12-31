@@ -3,9 +3,9 @@
 Goal: Nova ko reliable personal AI companion + phone agent banane ke liye step-by-step ProMax.
 Constraint: sirf phone (3.7GB RAM, 8 core, ~7.3GB free storage, no PC, no root).
 Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par install + test, phir OTA sync.
-Current: **v2.69 (versionCode 170)** — Ultron 3D orb: dedicated Three.js crimson core WebView with native fallback, plus live voice switch on persona change (Ultron voice Orus) and Ultron Pilot.
+Current: **v2.70 (versionCode 171)** — Ultron orb task animations: 11 category states (core, scan, execute, search, memory, network, device, voice, security, swarm, evolve) with live task label, per-category 3D FX and tool/agent/pilot hooks.
 
-## Shipped (2.37 → 2.69)
+## Shipped (2.37 → 2.70)
 - 2.38: compact tool guide + smart tool loading (speed fix)
 - 2.39–2.42: Morning Briefing, Routine Scheduler, Night Review, Notification Triage agents
 - 2.43: Communication pack (notification intelligence, smart reply, email agent, call screening, Telegram/Discord, voice note transcriber)
@@ -30,6 +30,7 @@ Current: **v2.69 (versionCode 170)** — Ultron 3D orb: dedicated Three.js crims
 - 2.67: Phase 5 — Security/privacy audit: cloud backup off (allowBackup + dataExtractionRules), BootReceiver exported off, WebView file/content access off, SecureStore fail-closed (no plaintext fallback), OTA https-only + SHA-256 mandatory, Gemini keys x-goog-api-key header me, Diag/crash logs me secret redaction
 - 2.68: Ultron mode — crimson Ultron orb (3D WebGL + native fallback), Ultron theme + red orb palette + logo badge, 'Nova Ultron ko bulao' / 'Ultron mode' summon (voice + local command) and 'Ultron ko band karo'/'wapas Nova' dismiss, Ultron Pilot tool (start/stop/status/read/tap/type/swipe/global with STOP overlay + notification, 5-min quiet auto-stop, screen-off stop, banking/payment/password apps blocked, password/PIN/OTP fields never typed, risky send/pay/delete/install taps need confirmation)
 - 2.69: Ultron 3D orb — dedicated Three.js crimson core WebView (ultron3d.html, pulse/tilt/state/mic-reactive, low-RAM aware, native fallback on failure) + Ultron voice changed to Orus + live session voice switch with resumption handle when persona/voice changes
+- 2.70: Ultron orb task animations — 11 task categories (core/scan/execute/search/memory/network/device/voice/security/swarm/evolve), live label pill, distinct 3D FX per category (scanner rings, orb spin, data nodes, uplink lines, swarm satellites, evolve wireframe), hooked into ToolRunner tool calls, AgentEngine runs, UltronPilot actions and voice states
 
 ## Phase 0 — Base mazboot (abhi)
 - [x] Nova 2.59 install + verify; purane APK delete (sirf latest APK rakha, ~400MB free)

@@ -13,16 +13,52 @@
     overflow: hidden;
   }
   canvas#stage { display: block; width: 100%; height: 100%; }
+  #taskLabel {
+    position: fixed;
+    left: 50%;
+    bottom: 8px;
+    transform: translateX(-50%);
+    padding: 4px 12px 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 64, 84, 0.85);
+    background: rgba(26, 0, 6, 0.74);
+    color: #ffe2e4;
+    font: 700 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 1.6px;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.18s ease;
+    text-shadow: 0 0 8px rgba(255, 40, 60, 0.85);
+    box-shadow: 0 0 16px rgba(255, 30, 50, 0.35);
+    z-index: 2;
+  }
+  #taskLabel.on { opacity: 1; }
+  #taskLabel::before {
+    content: '';
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: #ff3348;
+    box-shadow: 0 0 8px #ff3348;
+    vertical-align: 1px;
+    animation: taskBlink 0.8s ease-in-out infinite alternate;
+  }
+  @keyframes taskBlink { from { opacity: 0.35; } to { opacity: 1; } }
 </style>
 </head>
 <body>
 <canvas id="stage"></canvas>
+<div id="taskLabel"></div>
 <script src="three.min.js"></script>
 <script>
 (function () {
   'use strict';
 
   var canvas = document.getElementById('stage');
+  var taskLabelEl = document.getElementById('taskLabel');
   var bridge = window.NovaUltronBridge || null;
   var failed = false;
   var readySent = false;
@@ -215,6 +251,69 @@
   var dust = new T.Points(pGeo, pMat);
   orb.add(dust);
 
+  var linePos = new Float32Array(nodeCount * 6);
+  var lineGeo = new T.BufferGeometry();
+  lineGeo.setAttribute('position', new T.BufferAttribute(linePos, 3));
+  var linesMat = new T.LineBasicMaterial({
+    color: 0xff4050,
+    transparent: true,
+    opacity: 0,
+    blending: T.AdditiveBlending,
+    depthWrite: false
+  });
+  var lines = new T.LineSegments(lineGeo, linesMat);
+  lines.visible = false;
+  lines.frustumCulled = false;
+  orb.add(lines);
+
+  var BASE_COLORS = {
+    core: 0xff1626,
+    shell: 0xb00a1c,
+    wire: 0xff3346,
+    glow: 0xff2035,
+    ring: 0xff2438,
+    dust: 0xff4658,
+    rim: 0xff2233,
+    lines: 0xff4050
+  };
+  var lastAccent = -1;
+
+  function applyAccent(hex) {
+    if (hex === lastAccent) return;
+    lastAccent = hex;
+    var on = hex !== null;
+    var c = on ? hex : 0;
+    coreMat.emissive.setHex(on ? c : BASE_COLORS.core);
+    shellMat.emissive.setHex(on ? c : BASE_COLORS.shell);
+    wireMat.color.setHex(on ? c : BASE_COLORS.wire);
+    glowMat.color.setHex(on ? c : BASE_COLORS.glow);
+    pMat.color.setHex(on ? c : BASE_COLORS.dust);
+    rim.color.setHex(on ? c : BASE_COLORS.rim);
+    linesMat.color.setHex(on ? c : BASE_COLORS.lines);
+    for (var i = 0; i < rings.length; i++) {
+      rings[i].material.emissive.setHex(on ? c : BASE_COLORS.ring);
+    }
+    for (var k = 0; k < nodes.length; k++) {
+      nodes[k].mesh.material.color.setHex(
+        on ? (k % 3 === 0 ? 0xffe0d8 : c) : (k % 3 === 0 ? 0xffd2c8 : 0xff4050)
+      );
+    }
+  }
+
+  var TASK_FX = {
+    core:     { orb: 1.0, ring: 1.0, node: 1.0, nodeR: 1.0, nodeScale: 1.0, dust: 1.0, wire: 0.0, core: 0.2, glow: 0.0, breathe: 1.0, accent: 0xff2a3a, lines: 0, lineOp: 0 },
+    scan:     { orb: 1.0, ring: 1.9, node: 1.2, nodeR: 1.0, nodeScale: 1.25, dust: 2.3, wire: 0.22, core: 0.3, glow: 0.10, breathe: 1.2, accent: 0xff4a5a, lines: 0, lineOp: 0 },
+    execute:  { orb: 2.2, ring: 2.8, node: 2.0, nodeR: 1.0, nodeScale: 1.25, dust: 2.2, wire: 0.10, core: 1.0, glow: 0.22, breathe: 1.5, accent: 0xff3a2a, lines: 0, lineOp: 0 },
+    search:   { orb: 1.7, ring: 2.2, node: 2.6, nodeR: 1.05, nodeScale: 1.1, dust: 3.0, wire: 0.12, core: 0.45, glow: 0.12, breathe: 1.25, accent: 0xff6a45, lines: 0, lineOp: 0 },
+    memory:   { orb: 0.5, ring: 0.7, node: 0.85, nodeR: 0.88, nodeScale: 1.55, dust: 0.5, wire: 0.30, core: 0.2, glow: 0.08, breathe: 1.15, accent: 0xff3d7a, lines: 0, lineOp: 0 },
+    network:  { orb: 1.3, ring: 2.2, node: 3.2, nodeR: 1.04, nodeScale: 1.05, dust: 2.0, wire: 0.12, core: 0.4, glow: 0.12, breathe: 1.18, accent: 0xff4a3a, lines: 1, lineOp: 0.55 },
+    device:   { orb: 0.45, ring: 0.9, node: 1.1, nodeR: 1.0, nodeScale: 1.15, dust: 0.8, wire: 0.10, core: 0.35, glow: 0.10, breathe: 1.1, accent: 0xff7a2a, lines: 0, lineOp: 0 },
+    voice:    { orb: 0.85, ring: 1.15, node: 1.35, nodeR: 1.0, nodeScale: 1.15, dust: 1.25, wire: 0.14, core: 0.45, glow: 0.16, breathe: 1.3, accent: 0xff3d6e, lines: 0, lineOp: 0 },
+    security: { orb: 0.3, ring: 1.5, node: 0.9, nodeR: 0.86, nodeScale: 1.3, dust: 0.4, wire: 0.38, core: 0.65, glow: 0.20, breathe: 1.08, accent: 0xff1020, lines: 1, lineOp: 0.72 },
+    swarm:    { orb: 1.8, ring: 2.6, node: 3.4, nodeR: 1.12, nodeScale: 2.3, dust: 2.0, wire: 0.10, core: 0.55, glow: 0.22, breathe: 1.25, accent: 0xff5a1f, lines: 1, lineOp: 0.5 },
+    evolve:   { orb: 1.1, ring: 1.3, node: 1.8, nodeR: 1.02, nodeScale: 1.1, dust: 1.5, wire: 0.5, core: 0.45, glow: 0.14, breathe: 1.22, accent: 0xff2f3f, lines: 0, lineOp: 0 }
+  };
+
   var lastW = -1;
   var lastH = -1;
   function resize() {
@@ -262,9 +361,38 @@
     } catch (e) { }
     try { if (bridge && bridge.state) state = String(bridge.state() || 'IDLE'); } catch (e) { }
 
+    var taskCat = '';
+    var taskLabel = '';
+    var taskRemain = 0;
+    try {
+      if (bridge && bridge.task) {
+        var rawTask = String(bridge.task() || '');
+        if (rawTask) {
+          var tp = rawTask.split('|');
+          taskCat = tp[0] || '';
+          taskLabel = tp[1] || '';
+          taskRemain = parseFloat(tp[2]) || 0;
+        }
+      }
+    } catch (e) { }
+    var inTask = !!(taskCat && taskRemain > 0);
+    var f = inTask ? (TASK_FX[taskCat] || TASK_FX.core) : null;
+    if (taskLabelEl) {
+      if (inTask && taskLabel) {
+        if (taskLabelEl.textContent !== taskLabel) taskLabelEl.textContent = taskLabel;
+        taskLabelEl.classList.add('on');
+      } else {
+        taskLabelEl.classList.remove('on');
+      }
+    }
+    applyAccent(f ? f.accent : null);
+
     var speaking = state === 'SPEAKING';
     var listening = state === 'LISTENING';
     var level = Math.max(0, Math.min(1, speaking ? voice : (listening ? mic : 0)));
+    if (f && taskCat === 'voice') {
+      level = Math.max(level, 0.25 + 0.25 * Math.sin(t * 9));
+    }
     pulse = Math.max(0, pulse - dt * 2.6);
     var p = pulse * pulse;
 
@@ -275,46 +403,98 @@
       if (bridge && bridge.tiltY) ty = Number(bridge.tiltY()) || 0;
     } catch (e) { }
 
-    var breathe = 1 + 0.025 * Math.sin(t * 2.2) + level * 0.07 + p * 0.08;
+    var taskPulse = f ? 0.5 + 0.5 * Math.sin(t * (f.orb > 1.5 ? 9 : 6)) : 0;
+    var breatheBase = 1 + 0.025 * Math.sin(t * 2.2) + level * 0.07 + p * 0.08;
+    var breathe = breatheBase + (f ? (f.breathe - 1) * (0.65 + 0.35 * taskPulse) : 0);
     orb.scale.setScalar(breathe);
-    orb.position.y = Math.sin(t * 1.05) * 0.07;
-    orb.rotation.y += dt * (0.28 + level * 0.4) + (tx * 0.55 - orb.rotation.y) * Math.min(1, dt * 3);
-    orb.rotation.x += dt * 0.05 + (-ty * 0.4 - orb.rotation.x) * Math.min(1, dt * 3);
+    orb.position.y = Math.sin(t * 1.05) * (f ? 0.045 : 0.07);
+    orb.rotation.y += dt * (0.28 + level * 0.4) * (f ? f.orb : 1) +
+      (tx * 0.55 - orb.rotation.y) * Math.min(1, dt * 3);
+    orb.rotation.x += dt * 0.05 * (f ? Math.max(0.5, f.orb) : 1) +
+      (-ty * 0.4 - orb.rotation.x) * Math.min(1, dt * 3);
 
-    coreMat.emissiveIntensity = 1.7 + 0.5 * Math.sin(t * 2.8) + level * 1.7 + p * 1.5;
-    shellMat.emissiveIntensity = 0.62 + 0.3 * Math.sin(t * 2.1 + 1.2) + level * 0.8;
-    shellMat.opacity = 0.28 + 0.06 * Math.sin(t * 1.7);
-    glowMat.opacity = 0.6 + 0.16 * Math.sin(t * 2.4) + level * 0.28 + p * 0.25;
-    glow.scale.setScalar(4.7 + breathe * 0.25 + level * 0.5);
-    rim.intensity = 2.2 + 0.9 * Math.sin(t * 3.0) + level * 1.6;
-    rim2.intensity = 1.25 + 0.45 * Math.sin(t * 2.2 + 0.8) + level * 0.8;
-    wireMat.opacity = 0.12 + 0.05 * Math.sin(t * 2.6) + level * 0.12;
-    wire.rotation.y = -t * 0.24;
-    wire.rotation.x = t * 0.09;
+    var coreBoost = f ? f.core * (0.7 + 0.3 * Math.sin(t * 8.0)) : 0;
+    coreMat.emissiveIntensity = 1.7 + 0.5 * Math.sin(t * 2.8) + level * 1.7 + p * 1.5 + coreBoost;
+    shellMat.emissiveIntensity = 0.62 + 0.3 * Math.sin(t * 2.1 + 1.2) + level * 0.8 + (f ? f.core * 0.6 : 0);
+    shellMat.opacity = 0.28 + 0.06 * Math.sin(t * 1.7) + (f ? f.glow * 0.3 : 0);
+    glowMat.opacity = Math.min(1, 0.6 + 0.16 * Math.sin(t * 2.4) + level * 0.28 + p * 0.25 +
+      (f ? f.glow * (0.7 + 0.3 * Math.sin(t * 7)) : 0));
+    glow.scale.setScalar(4.7 + breathe * 0.25 + level * 0.5 + (f ? f.glow * 2.0 : 0));
+    rim.intensity = 2.2 + 0.9 * Math.sin(t * 3.0) + level * 1.6 + (f ? f.core * 2.2 : 0);
+    rim2.intensity = 1.25 + 0.45 * Math.sin(t * 2.2 + 0.8) + level * 0.8 + (f ? f.glow * 1.5 : 0);
+    wireMat.opacity = Math.min(0.85, 0.12 + 0.05 * Math.sin(t * 2.6) + level * 0.12 +
+      (f ? f.wire * (0.8 + 0.2 * Math.sin(t * 5)) : 0));
+    var wireSpin = f ? (f.orb > 1.4 ? 2.2 : 1.0) : 1.0;
+    wire.rotation.y = -t * 0.24 * wireSpin;
+    wire.rotation.x = t * 0.09 * wireSpin;
+    wire.scale.setScalar(1 + (f && taskCat === 'evolve'
+      ? 0.14 * Math.sin(t * 3.2)
+      : (f ? 0.03 * Math.sin(t * 6) : 0)));
 
+    var ringMul = f ? f.ring : 1;
     for (var i = 0; i < rings.length; i++) {
       var ring = rings[i];
       var rs = ring.userData;
-      ring.rotation.x = rs.rx + Math.sin(t * rs.sp + i) * 0.28;
-      ring.rotation.y = rs.ry + t * rs.sp * 0.55;
-      ring.rotation.z = t * rs.sp * 0.35;
+      ring.rotation.x = rs.rx + Math.sin(t * rs.sp * ringMul + i) * 0.28;
+      ring.rotation.y = rs.ry + t * rs.sp * 0.55 * ringMul;
+      ring.rotation.z = t * rs.sp * 0.35 * ringMul;
+      var rScale = 1;
+      if (f) {
+        if (taskCat === 'scan') rScale = 1 + 0.07 * Math.sin(t * 9 + i * 1.7);
+        else if (taskCat === 'security') rScale = 0.9 + 0.07 * Math.sin(t * 5 + i);
+        else if (taskCat === 'evolve') rScale = 1 + 0.10 * Math.sin(t * 2.6 + i * 1.2);
+        else if (taskCat === 'memory') rScale = 0.93 + 0.03 * Math.sin(t * 1.5 + i);
+        else if (taskCat === 'device') rScale = 1.03 + 0.02 * Math.sin(t * 2 + i);
+      }
+      ring.scale.setScalar(rScale);
+      if (f && taskCat === 'device') {
+        ring.rotation.x = Math.PI / 2 * 0.82 + i * 0.16 + Math.sin(t * 1.6 + i) * 0.10;
+        ring.rotation.z = i * 0.55 + t * 0.18;
+      }
+      ring.material.emissiveIntensity =
+        1.15 + (f ? 0.8 * (0.5 + 0.5 * Math.sin(t * 7 + i * 1.3)) : 0);
     }
 
+    var nodeMul = f ? f.node : 1;
     for (var k = 0; k < nodes.length; k++) {
       var nd = nodes[k];
-      var ang = t * nd.sp + nd.ph;
-      nd.mesh.position.set(
-        Math.cos(ang) * nd.r,
-        Math.sin(ang * 0.7 + nd.ph) * nd.tilt,
-        Math.sin(ang) * nd.r
-      );
+      var ang = t * nd.sp * nodeMul + nd.ph;
+      var nr = nd.r * (f ? f.nodeR : 1);
+      var nx = Math.cos(ang) * nr;
+      var ny = Math.sin(ang * 0.7 + nd.ph) * nd.tilt * (f && taskCat === 'security' ? 1.5 : 1);
+      var nz = Math.sin(ang) * nr;
+      if (f && taskCat === 'swarm') ny = Math.sin(ang * 0.9 + nd.ph) * 0.55;
+      nd.mesh.position.set(nx, ny, nz);
       var ns = 1 + 0.35 * Math.sin(t * 4 + k) + level * 0.6;
+      if (f) {
+        if (taskCat === 'scan') ns = 1 + 0.5 * Math.max(0, Math.sin(t * 7 - k * 0.95));
+        else if (taskCat === 'memory') ns = 1 + 0.12 * Math.sin(t * 1.6 + k * 0.6);
+        else if (taskCat === 'voice') ns = 1 + 0.35 * Math.sin(t * 9 + k) + level * 0.8 + 0.2 * Math.sin(t * 5.5);
+        else if (taskCat === 'swarm') ns = f.nodeScale * (0.85 + 0.2 * Math.sin(t * 8 + k));
+        else ns = f.nodeScale * (1 + 0.25 * Math.sin(t * 5 + k));
+      }
       nd.mesh.scale.setScalar(ns);
+      if (f && f.lines) {
+        linePos[k * 6] = nx * 0.3;
+        linePos[k * 6 + 1] = ny * 0.3;
+        linePos[k * 6 + 2] = nz * 0.3;
+        linePos[k * 6 + 3] = nx;
+        linePos[k * 6 + 4] = ny;
+        linePos[k * 6 + 5] = nz;
+      }
     }
 
-    dust.rotation.y = t * 0.12;
-    dust.rotation.x = Math.sin(t * 0.3) * 0.15;
-    dust.scale.setScalar(1 + level * 0.06);
+    var showLines = !!(f && f.lines);
+    lines.visible = showLines;
+    if (showLines) {
+      linesMat.opacity = f.lineOp * (0.7 + 0.3 * Math.sin(t * 10));
+      lineGeo.attributes.position.needsUpdate = true;
+    }
+
+    dust.rotation.y = t * 0.12 * (f ? f.dust : 1);
+    dust.rotation.x = Math.sin(t * (f ? 0.8 : 0.3)) * 0.15;
+    dust.scale.setScalar(1 + level * 0.06 + (f ? (f.dust - 1) * 0.04 : 0));
+    pMat.opacity = Math.min(0.95, 0.68 + 0.10 * Math.sin(t * 2.1) + (inTask ? 0.15 : 0) + level * 0.15);
 
     renderer.render(scene, camera);
     if (!readySent) reportReady();

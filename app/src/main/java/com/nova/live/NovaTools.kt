@@ -1720,6 +1720,7 @@ object ToolRunner {
         args: JSONObject,
         callback: (JSONObject) -> Unit
     ) {
+        UltronTaskAnimator.triggerTool(name, args)
         val appContext = context.applicationContext
         VoiceGuardian.gateTool(appContext, name)?.let { blocked ->
             mainHandler.post { callback(blocked) }
@@ -2077,6 +2078,7 @@ object ToolRunner {
     }
 
     fun execute(context: Context, name: String, args: JSONObject): JSONObject {
+        UltronTaskAnimator.triggerTool(name, args)
         VoiceGuardian.gateTool(context, name)?.let { return it }
         return try {
         when (name) {

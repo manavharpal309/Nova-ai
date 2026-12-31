@@ -189,6 +189,7 @@ object AgentEngine {
         val token = CancelToken()
         activeTokens.add(token)
         running = true
+        UltronTaskAnimator.trigger(UltronTaskAnimator.CORE)
         runningGoal = p.goal.trim().ifEmpty { "Resume" }
         runningStep = 0
         runningMaxSteps = Prefs.agentMaxSteps(appCtx)

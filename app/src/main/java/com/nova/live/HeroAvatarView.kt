@@ -63,6 +63,9 @@ class HeroAvatarView(context: Context) : FrameLayout(context) {
             stateValue = value
             fallback.state = value
             pushState(value)
+            if (ultronMode && (value == OrbView.State.LISTENING || value == OrbView.State.SPEAKING)) {
+                UltronTaskAnimator.trigger(UltronTaskAnimator.VOICE)
+            }
         }
 
     var micLevel: Float
@@ -94,7 +97,10 @@ class HeroAvatarView(context: Context) : FrameLayout(context) {
             val v = value.lowercase(java.util.Locale.US)
             field = v
             ultronMode = v == UltronCore.PERSONA_ID
-            if (ultronMode) ensureUltronWeb()
+            if (ultronMode) {
+                ensureUltronWeb()
+                UltronTaskAnimator.trigger(UltronTaskAnimator.CORE, "ULTRON ONLINE")
+            }
             pushPersona(v)
             applyUltronMode()
         }
@@ -411,6 +417,9 @@ class HeroAvatarView(context: Context) : FrameLayout(context) {
 
         @JavascriptInterface
         fun state(): String = stateValue.name
+
+        @JavascriptInterface
+        fun task(): String = UltronTaskAnimator.bridgeValue()
 
         @JavascriptInterface
         fun tiltX(): Float = tiltXValue + 0f
