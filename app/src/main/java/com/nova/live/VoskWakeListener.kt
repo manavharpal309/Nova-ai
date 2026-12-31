@@ -15,7 +15,7 @@ import java.io.File
 
 class VoskWakeListener(
     private val context: Context,
-    private val onWake: (String) -> Unit,
+    private val onWake: (String, Boolean) -> Unit,
     private val onUnavailable: (String) -> Unit,
     private val onReady: () -> Unit = {}
 ) {
@@ -121,6 +121,7 @@ class VoskWakeListener(
 
             val buffer = ByteArray(CHUNK_BYTES)
             var wakeAt = 0L
+            var pendingUltron = false
             var readErrors = 0
             var gate = WakeBatteryCore.State()
             while (active) {
@@ -148,6 +149,7 @@ class VoskWakeListener(
                         } catch (_: Throwable) {
                         }
                         wakeAt = 0L
+                        pendingUltron = false
                     }
                     if (!decision.feed) continue
                 }
@@ -155,25 +157,30 @@ class VoskWakeListener(
                 val json = if (endpoint) recog.result else recog.partialResult
                 val text = extractText(json, endpoint)
                 if (text.isNotBlank()) {
-                    val tail = WakeWordListener.matchWake(text, wakeWord, sensitivity)
-                    if (tail != null) {
-                        if (tail.isNotEmpty()) {
-                            fireWake(tail)
+                    val hit = WakeWordListener.matchWakeHit(text, wakeWord, sensitivity)
+                    if (hit != null) {
+                        if (hit.query.isNotEmpty()) {
+                            fireWake(hit.query, hit.ultron)
                             return
                         }
-                        if (wakeAt == 0L) wakeAt = SystemClock.elapsedRealtime()
+                        if (wakeAt == 0L) {
+                            wakeAt = SystemClock.elapsedRealtime()
+                            pendingUltron = hit.ultron
+                        }
                         if (endpoint || SystemClock.elapsedRealtime() - wakeAt >= GRACE_MS) {
-                            fireWake("")
+                            fireWake("", pendingUltron || hit.ultron)
                             return
                         }
                     } else if (endpoint) {
                         wakeAt = 0L
+                        pendingUltron = false
                     }
                 } else if (endpoint) {
                     wakeAt = 0L
+                    pendingUltron = false
                 }
                 if (wakeAt != 0L && SystemClock.elapsedRealtime() - wakeAt >= GRACE_MS) {
-                    fireWake("")
+                    fireWake("", pendingUltron)
                     return
                 }
             }
@@ -250,10 +257,10 @@ class VoskWakeListener(
         }
     }
 
-    private fun fireWake(query: String) {
+    private fun fireWake(query: String, ultron: Boolean) {
         if (!active) return
         active = false
-        onWake(query)
+        onWake(query, ultron)
     }
 
     private fun fail(message: String) {

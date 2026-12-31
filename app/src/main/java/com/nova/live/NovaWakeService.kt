@@ -28,6 +28,7 @@ class NovaWakeService : Service() {
         const val ACTION_RESTART = "com.nova.live.action.WAKE_RESTART"
         const val EXTRA_WAKE = "nova_wake"
         const val EXTRA_WAKE_QUERY = "nova_wake_query"
+        const val EXTRA_WAKE_ULTRON = "nova_wake_ultron"
 
         private const val CHANNEL_ID = "nova_wake_listening_v2"
         private const val LEGACY_CHANNEL_ID = "nova_wake_listening"
@@ -356,9 +357,9 @@ class NovaWakeService : Service() {
         val gen = ++listenGeneration
         val l = VoskWakeListener(
             applicationContext,
-            onWake = { query ->
+            onWake = { query, ultron ->
                 main.post {
-                    if (gen == listenGeneration) onWakeDetected(query)
+                    if (gen == listenGeneration) onWakeDetected(query, ultron)
                 }
             },
             onUnavailable = { reason ->
@@ -445,7 +446,7 @@ class NovaWakeService : Service() {
         }
     }
 
-    private fun onWakeDetected(query: String) {
+    private fun onWakeDetected(query: String, ultron: Boolean = false) {
         if (!running || paused) return
         listenGeneration++
         val old = listener
@@ -458,7 +459,8 @@ class NovaWakeService : Service() {
         generation++
         val token = generation
         lastError = null
-        updateNotification("${wakeLabel()} suna — tap karo ya bolo", tapToTalk = true)
+        val heard = if (ultron) "Ultron" else wakeLabel()
+        updateNotification("$heard suna — tap karo ya bolo", tapToTalk = true, title = "$heard chalu hai")
         val launch = Intent(this, MainActivity::class.java)
             .addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -466,12 +468,13 @@ class NovaWakeService : Service() {
                     Intent.FLAG_ACTIVITY_CLEAR_TOP
             )
             .putExtra(EXTRA_WAKE, true)
+        if (ultron) launch.putExtra(EXTRA_WAKE_ULTRON, true)
         if (query.isNotBlank()) launch.putExtra(EXTRA_WAKE_QUERY, query)
         try {
             startActivity(launch)
         } catch (_: Throwable) {
         }
-        postWakeTrigger(query)
+        postWakeTrigger(query, ultron)
         main.postDelayed({
             if (running && !paused && generation == token && listener == null) {
                 startListening()
@@ -479,7 +482,7 @@ class NovaWakeService : Service() {
         }, 9000L)
     }
 
-    private fun postWakeTrigger(query: String) {
+    private fun postWakeTrigger(query: String, ultron: Boolean = false) {
         try {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 ?: return
@@ -490,6 +493,7 @@ class NovaWakeService : Service() {
                         Intent.FLAG_ACTIVITY_CLEAR_TOP
                 )
                 .putExtra(EXTRA_WAKE, true)
+            if (ultron) launch.putExtra(EXTRA_WAKE_ULTRON, true)
             if (query.isNotBlank()) launch.putExtra(EXTRA_WAKE_QUERY, query)
             val pi = PendingIntent.getActivity(
                 this,
@@ -497,9 +501,10 @@ class NovaWakeService : Service() {
                 launch,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+            val heard = if (ultron) "Ultron" else wakeLabel()
             val notification = Notification.Builder(this, TRIGGER_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_launcher_fg)
-                .setContentTitle("${wakeLabel()} suna")
+                .setContentTitle("$heard suna")
                 .setContentText("Tap karo ya bolo")
                 .setContentIntent(pi)
                 .setFullScreenIntent(pi, true)

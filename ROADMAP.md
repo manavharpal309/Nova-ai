@@ -3,7 +3,7 @@
 Goal: Nova ko reliable personal AI companion + phone agent banane ke liye step-by-step ProMax.
 Constraint: sirf phone (3.7GB RAM, 8 core, ~7.3GB free storage, no PC, no root).
 Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par install + test, phir OTA sync.
-Current: **v2.72 (versionCode 173)** — Gemini Live ARRAY schema fix + Ultron Overdrive: power-only Ultron toolset (Nova routine tools hidden + blocked in Ultron mode), `mission` engine for background Overdrive missions (up to 120 steps / 30 min, persistent records, tactical notes, pause/abort/resume/clear, self-verify), Ultron tool guide + prompt, panic/persona-off pauses missions, and pilot steps schema items fix that resolves Live close 1007.
+Current: **v2.73 (versionCode 174)** — Ultron Wake Word + Ultron HUD 2.0: local "Ultron jago" / "Ultron" wake phrase (works alongside the custom wake word, wakes straight into Ultron persona + live voice loop with the trailing command as initial query) and an Ultron HUD overlay opened from the ULTRON badge (live Overdrive mission timeline with steps/plan/notes + PAUSE/RESUME/ABORT controls, and Ultron-tagged chat history persisted in HistoryStore).
 
 ## Shipped (2.37 → 2.71)
 - 2.38: compact tool guide + smart tool loading (speed fix)
@@ -33,6 +33,7 @@ Current: **v2.72 (versionCode 173)** — Gemini Live ARRAY schema fix + Ultron O
 - 2.70: Ultron orb task animations — 11 task categories (core/scan/execute/search/memory/network/device/voice/security/swarm/evolve), live label pill, distinct 3D FX per category (scanner rings, orb spin, data nodes, uplink lines, swarm satellites, evolve wireframe), hooked into ToolRunner tool calls, AgentEngine runs, UltronPilot actions and voice states
 - 2.72: Fix Gemini Live 1007 (pilot steps ARRAY items schema + defensive ARRAY items) + Ultron Overdrive — power-only Ultron toolset (Nova routine tools disabled in declarations + ToolRunner gate), `mission` tool/engine (background autonomous missions, 120 steps / 30 min, checkpoint resume, tactical notes, persistent list), Overdrive planning/agent prompts, Ultron-specific tool guide, panic/persona-off pauses missions
 - 2.71: Ultron Pilot 2.0 + Vision Pilot — Ask/Auto/Observe policy modes, per-app allowlist with wildcard, 200-entry on-device audit log, plan/run (max 20 steps, continue_on_error, verify), new actions (long_press, drag, key, scroll_find, wait, launch, deep_link, clipboard_get/set, screenshot/screen_off), Gemini screen grounding (vision_read, vision_tap with VisionCore coordinate parsing), masked typed/clipboard text in audit, and instant panic stop ("Ultron stop/ruko")
+- 2.73: Ultron Wake Word + HUD 2.0 — "Ultron jago"/"Ultron" local wake phrase (Vosk, Hinglish + Devanagari variants, works with any custom wake word, trailing command becomes session query, auto-switches to Ultron persona + live voice loop; "Nova"/custom wake still works as before) + Ultron HUD overlay from the ULTRON badge (Overdrive mission timeline with live steps/progress bar/plan/notes, PAUSE/RESUME/ABORT controls, auto-refresh while a mission is running, and Ultron-tagged chat history with FULL HISTORY link; global History page marks ULTRON turns)
 
 ## Phase 0 — Base mazboot (abhi)
 - [x] Nova 2.59 install + verify; purane APK delete (sirf latest APK rakha, ~400MB free)

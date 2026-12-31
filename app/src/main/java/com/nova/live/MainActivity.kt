@@ -85,6 +85,9 @@ class MainActivity : Activity() {
     }
 
     private val main = Handler(Looper.getMainLooper())
+    private val hudRefresh = Runnable {
+        if (overlayKind == "ultron_hud" && resumed && !isFinishing && !isDestroyed) renderUltronHud()
+    }
 
     private lateinit var root: FrameLayout
     private lateinit var orb: HeroAvatarView
@@ -93,6 +96,8 @@ class MainActivity : Activity() {
     private lateinit var chatScroll: ScrollView
     private lateinit var historyScroll: ScrollView
     private lateinit var historyBox: LinearLayout
+    private lateinit var hudScroll: ScrollView
+    private lateinit var hudBox: LinearLayout
     private lateinit var agentScroll: ScrollView
     private lateinit var agentBox: LinearLayout
     private lateinit var agentBar: LinearLayout
@@ -166,6 +171,7 @@ class MainActivity : Activity() {
     private var wakeToastShown = false
     private var pendingWake = false
     private var pendingWakeQuery: String? = null
+    private var pendingWakeUltron = false
     private var wakeQuery: String? = null
     private var setupWakeRequested = false
     private var pendingWidgetAction: String? = null
@@ -225,7 +231,9 @@ class MainActivity : Activity() {
         override fun onTurnComplete() {
             main.post {
                 val answer = modelBubble?.text?.toString()?.trim().orEmpty()
-                if (answer.isNotEmpty()) HistoryStore.add(this@MainActivity, "Nova", answer)
+                if (answer.isNotEmpty()) {
+                    HistoryStore.add(this@MainActivity, "Nova", answer, Prefs.persona(this@MainActivity).id)
+                }
                 userBubble = null
                 modelBubble = null
                 if (userWantsSession && chatOnly) {
@@ -600,6 +608,7 @@ class MainActivity : Activity() {
         resumed = false
         ConfirmBus.handler = null
         main.removeCallbacks(healthTick)
+        main.removeCallbacks(hudRefresh)
         updateAvatarPlayback()
         if (::scanPage.isInitialized) scanPage.onPause()
     }
@@ -659,6 +668,7 @@ class MainActivity : Activity() {
         refreshDiag()
         lastAgentRev = -1
         refreshAgentUi()
+        if (overlayKind == "ultron_hud") renderUltronHud()
     }
 
     private fun applyWindowTheme() {
@@ -722,6 +732,10 @@ class MainActivity : Activity() {
         if (!query.isNullOrBlank()) {
             source.removeExtra(NovaWakeService.EXTRA_WAKE_QUERY)
             pendingWakeQuery = query.trim()
+        }
+        if (source.getBooleanExtra(NovaWakeService.EXTRA_WAKE_ULTRON, false)) {
+            source.removeExtra(NovaWakeService.EXTRA_WAKE_ULTRON)
+            pendingWakeUltron = true
         }
         if (source.getBooleanExtra(EXTRA_SETUP_WAKE, false)) {
             source.removeExtra(EXTRA_SETUP_WAKE)
@@ -926,7 +940,8 @@ class MainActivity : Activity() {
             onQuick = { handleQuick(it) },
             onVoice = { toggleVoice() },
             onSend = { text -> chatWith(text, true) },
-            onAttach = { showAttachSheet() }
+            onAttach = { showAttachSheet() },
+            onUltronHud = { showUltronHudPage() }
         )
         orb = homePage.avatar
         homeView = homePage.view()
@@ -1288,6 +1303,7 @@ class MainActivity : Activity() {
     private fun closeOverlay() {
         overlayKind = null
         overlayCategory = null
+        main.removeCallbacks(hudRefresh)
         if (::overlayHost.isInitialized) {
             overlayHost.visibility = View.GONE
             overlayHost.removeAllViews()
@@ -1745,9 +1761,10 @@ class MainActivity : Activity() {
                 letterSpacing = 0.12f
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             })
+            val ultronTag = entry.persona == UltronCore.PERSONA_ID
             head.addView(TextView(this).apply {
-                text = fmt.format(Date(entry.time))
-                setTextColor(Clean.SUBTEXT)
+                text = (if (ultronTag) "ULTRON · " else "") + fmt.format(Date(entry.time))
+                setTextColor(if (ultronTag) Clean.ROSE else Clean.SUBTEXT)
                 textSize = 10f
                 typeface = monoFont()
             })
@@ -1762,6 +1779,311 @@ class MainActivity : Activity() {
             })
             historyBox.addView(card)
         }
+    }
+
+    private fun showUltronHudPage() {
+        hudBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), 0, dp(16), dp(24))
+        }
+        hudScroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            clipToPadding = false
+        }
+        hudScroll.addView(hudBox)
+        showOverlay(
+            "ultron_hud",
+            overlayShell("Ultron HUD", "Mission timeline · Ultron chat history", { closeOverlay() }, hudScroll)
+        )
+        renderUltronHud()
+    }
+
+    private fun renderUltronHud() {
+        if (overlayKind != "ultron_hud" || !::hudBox.isInitialized || !::hudScroll.isInitialized) return
+        main.removeCallbacks(hudRefresh)
+        val scrollY = hudScroll.scrollY
+        hudBox.removeAllViews()
+        val chatEntries = HistoryStore.all(this).filter { it.persona == UltronCore.PERSONA_ID }
+        val allMissions = UltronMission.recent(this, 20)
+        val missionViews = UltronHudCore.views(
+            allMissions,
+            UltronMission.activeLiveId(),
+            AgentEngine.runningStep,
+            AgentEngine.runningMaxSteps,
+            limit = 4
+        )
+        val strip = hudCard()
+        strip.addView(hudLabel("ULTRON HUD 2.0", Clean.ROSE, 12.5f))
+        strip.addView(TextView(this).apply {
+            text = "Wake phrase: \"Ultron jago\"  ·  Voice loop ready\n" +
+                "Missions: ${allMissions.size}  ·  Ultron chat turns: ${chatEntries.size}"
+            setTextColor(Clean.SUBTEXT)
+            textSize = 12f
+            typeface = interFont(500)
+            setLineSpacing(dp(3).toFloat(), 1f)
+            setPadding(0, dp(4), 0, 0)
+        })
+        hudBox.addView(strip)
+
+        hudBox.addView(hudSectionHeader("OVERDRIVE MISSION TIMELINE", "REFRESH") { renderUltronHud() })
+        if (missionViews.isEmpty()) {
+            hudBox.addView(sectionEmpty("Koi Overdrive mission nahi.\nUltron se bolo: mission start karo."))
+        } else {
+            for (m in missionViews) hudBox.addView(hudMissionCard(m))
+        }
+
+        hudBox.addView(hudSectionHeader("ULTRON CHAT HISTORY", "FULL HISTORY") { showHistoryPage() })
+        if (chatEntries.isEmpty()) {
+            hudBox.addView(sectionEmpty("Ultron se abhi koi baat nahi.\nBolo \"Ultron jago\" aur shuru karo."))
+        } else {
+            val fmt = SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault())
+            for (entry in chatEntries.takeLast(20).asReversed()) {
+                val card = hudCard()
+                val head = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                head.addView(
+                    hudLabel(
+                        if (entry.who == "You") "YOU" else "ULTRON",
+                        if (entry.who == "You") Color.parseColor("#9FC3FF") else Clean.ROSE,
+                        11.5f
+                    ).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    }
+                )
+                head.addView(TextView(this).apply {
+                    text = fmt.format(Date(entry.time))
+                    setTextColor(Clean.SUBTEXT)
+                    textSize = 10f
+                    typeface = monoFont()
+                })
+                card.addView(head)
+                card.addView(TextView(this).apply {
+                    text = entry.text
+                    setTextColor(Clean.TEXT)
+                    textSize = 13.5f
+                    typeface = interFont(400)
+                    setLineSpacing(dp(2).toFloat(), 1f)
+                    setPadding(0, dp(5), 0, 0)
+                })
+                hudBox.addView(card)
+            }
+        }
+        if (scrollY > 0) hudScroll.post { if (overlayKind == "ultron_hud") hudScroll.scrollTo(0, scrollY) }
+        if (missionViews.any { it.status == "running" || it.live }) {
+            main.postDelayed(hudRefresh, 1800L)
+        }
+    }
+
+    private fun hudCard(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(14), dp(10), dp(14), dp(10))
+        background = cardDrawable(16f, Clean.CARD, Clean.STROKE, 1f)
+        elevation = surfaceElevation()
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) }
+    }
+
+    private fun hudLabel(text: String, color: Int, size: Float): TextView = TextView(this).apply {
+        this.text = text
+        setTextColor(color)
+        textSize = size
+        typeface = rajdhaniFont(700)
+        letterSpacing = 0.12f
+        includeFontPadding = false
+    }
+
+    private fun hudSectionHeader(
+        title: String,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null
+    ): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(2), dp(10), dp(2), dp(6))
+        addView(TextView(this@MainActivity).apply {
+            text = title
+            setTextColor(Clean.ROSE)
+            textSize = 13.5f
+            typeface = rajdhaniFont(700)
+            letterSpacing = 0.14f
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        if (actionLabel != null && onAction != null) {
+            addView(TextView(this@MainActivity).apply {
+                text = actionLabel
+                setTextColor(Clean.ROSE_SOFT)
+                textSize = 11.5f
+                typeface = interFont(600)
+                setPadding(dp(10), dp(4), dp(2), dp(4))
+                setOnClickListener { onAction() }
+            })
+        }
+    }
+
+    private fun hudButton(label: String, color: Int, onClick: () -> Unit): TextView = TextView(this).apply {
+        text = label
+        setTextColor(color)
+        textSize = 11.5f
+        typeface = rajdhaniFont(700)
+        letterSpacing = 0.12f
+        setPadding(dp(12), dp(6), dp(12), dp(6))
+        background = NovaUi.ripple(
+            this@MainActivity,
+            NovaUi.rounded(
+                this@MainActivity,
+                Color.argb(30, Color.red(color), Color.green(color), Color.blue(color)),
+                14f,
+                color,
+                1f
+            )
+        )
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { rightMargin = dp(8) }
+        setOnClickListener { onClick() }
+    }
+
+    private fun hudMissionCard(v: UltronHudCore.MissionView): LinearLayout {
+        val color = when (v.status) {
+            "running" -> Color.parseColor("#FF5A66")
+            "paused" -> Color.parseColor("#FFB74D")
+            "done" -> Color.parseColor("#66D98C")
+            "failed", "cancelled" -> Color.parseColor("#FF7A7A")
+            else -> Clean.SUBTEXT
+        }
+        val card = hudCard()
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(hudLabel(v.statusLabel, color, 11.5f).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        head.addView(TextView(this).apply {
+            text = (if (v.id.isNotBlank()) "${v.id} · " else "") +
+                SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(v.updatedAt))
+            setTextColor(Clean.SUBTEXT)
+            textSize = 10f
+            typeface = monoFont()
+        })
+        card.addView(head)
+        card.addView(TextView(this).apply {
+            text = v.goal.ifBlank { "(no goal)" }
+            setTextColor(Clean.TEXT)
+            textSize = 14.5f
+            typeface = interFont(600)
+            setLineSpacing(dp(2).toFloat(), 1f)
+            setPadding(0, dp(5), 0, 0)
+        })
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(4)
+            ).apply {
+                topMargin = dp(8)
+                bottomMargin = dp(2)
+            }
+            background = NovaUi.rounded(this@MainActivity, Color.parseColor("#22FF5A66"), 2f)
+        }
+        val fill = (v.progress * 1000f).toInt().coerceIn(0, 1000)
+        if (fill > 0) {
+            bar.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    fill.toFloat()
+                )
+                background = NovaUi.rounded(this@MainActivity, color, 2f)
+            })
+        }
+        if (fill < 1000) {
+            bar.addView(
+                View(this),
+                LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    (1000 - fill).toFloat()
+                )
+            )
+        }
+        card.addView(bar)
+        card.addView(TextView(this).apply {
+            text = "STEPS ${v.steps}/${v.maxSteps} · PLAN ${v.planDone}/${v.planTotal}" +
+                (if (v.verified) " · SELF-VERIFIED" else "")
+            setTextColor(Clean.SUBTEXT)
+            textSize = 11f
+            typeface = monoFont()
+            setPadding(0, dp(4), 0, 0)
+        })
+        if (v.summary.isNotBlank()) {
+            card.addView(TextView(this).apply {
+                text = v.summary.take(360)
+                setTextColor(Clean.TEXT)
+                textSize = 12.5f
+                typeface = interFont(400)
+                setLineSpacing(dp(2).toFloat(), 1f)
+                setPadding(0, dp(6), 0, 0)
+            })
+        }
+        for (p in v.plan) {
+            card.addView(TextView(this).apply {
+                text = "${p.mark} ${p.title}"
+                setTextColor(if (p.status == "done") Clean.TEXT else Clean.SUBTEXT)
+                textSize = 12f
+                typeface = interFont(500)
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(0, dp(4), 0, 0)
+            })
+        }
+        for (n in v.notes) {
+            card.addView(TextView(this).apply {
+                text = "› $n"
+                setTextColor(Clean.ROSE_SOFT)
+                textSize = 12f
+                typeface = interFont(400)
+                setLineSpacing(dp(2).toFloat(), 1f)
+                setPadding(0, dp(4), 0, 0)
+            })
+        }
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        if (v.canPause) {
+            actions.addView(hudButton("PAUSE", Color.parseColor("#FFB74D")) { runMissionAction("pause", v.id) })
+            actions.addView(hudButton("ABORT", Color.parseColor("#FF7A7A")) { runMissionAction("abort", v.id) })
+        }
+        if (v.canResume) {
+            actions.addView(hudButton("RESUME", Color.parseColor("#66D98C")) { runMissionAction("resume", v.id) })
+        }
+        if (actions.childCount > 0) card.addView(actions)
+        return card
+    }
+
+    private fun runMissionAction(action: String, id: String) {
+        Thread({
+            val res = try {
+                UltronMission.command(
+                    applicationContext,
+                    JSONObject().put("action", action).put("id", id)
+                )
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message ?: t.javaClass.simpleName)
+            }
+            main.post {
+                if (isDestroyed) return@post
+                val message = if (res.optBoolean("ok", false)) res.optString("result") else res.optString("error")
+                toast(message.ifBlank { "Ho gaya." })
+                if (overlayKind == "ultron_hud") renderUltronHud()
+            }
+        }, "ultron-hud-action").start()
     }
 
     private fun refreshAgentUi() {
@@ -2978,6 +3300,7 @@ class MainActivity : Activity() {
     private fun handleWakeWord() {
         if (userWantsSession) {
             pendingWakeQuery = null
+            pendingWakeUltron = false
             return
         }
         if (!resumed) {
@@ -2986,6 +3309,8 @@ class MainActivity : Activity() {
         }
         val query = pendingWakeQuery
         pendingWakeQuery = null
+        val ultronWake = pendingWakeUltron
+        pendingWakeUltron = false
         if (Prefs.apiKey(this).isBlank()) {
             Diag.report(this, "Setup", "Gemini API key set nahi hai")
             toast("Set your Gemini API key in Settings first")
@@ -2999,6 +3324,9 @@ class MainActivity : Activity() {
             Diag.report(this, "Permission", "Wake word ke liye mic permission nahi hai")
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_WAKE)
             return
+        }
+        if (ultronWake && Prefs.persona(this).id != UltronCore.PERSONA_ID) {
+            Prefs.setPersona(this, UltronCore.PERSONA_ID)
         }
         startSession(voiceMode = true, initialQuery = query)
     }
@@ -3192,7 +3520,7 @@ class MainActivity : Activity() {
         messages.addView(row)
         if (user) {
             userBubble = bubble
-            HistoryStore.add(this, "You", text)
+            HistoryStore.add(this, "You", text, Prefs.persona(this).id)
         } else {
             modelBubble = bubble
         }

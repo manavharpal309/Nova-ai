@@ -38,7 +38,8 @@ class HomePage(
     private val onQuick: (String) -> Unit,
     private val onVoice: () -> Unit,
     private val onSend: (String) -> Unit,
-    private val onAttach: () -> Unit
+    private val onAttach: () -> Unit,
+    private val onUltronHud: () -> Unit = {}
 ) {
     val avatar: HeroAvatarView = HeroAvatarView(activity).apply {
         fallback.forceLightBackground = true
@@ -158,11 +159,27 @@ class HomePage(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
-            setPadding(0, 0, 0, dp(2))
+            setPadding(dp(6), dp(3), dp(9), dp(3))
+            background = NovaUi.ripple(
+                activity,
+                NovaUi.rounded(
+                    activity,
+                    Color.parseColor("#26FF5A66"),
+                    14f,
+                    Color.parseColor("#59FF5A66"),
+                    1f
+                )
+            )
+            setOnClickListener {
+                try {
+                    onUltronHud()
+                } catch (_: Throwable) {
+                }
+            }
         }
         ultronBadge.addView(ImageView(activity).apply {
             setImageResource(R.drawable.ic_ultron_logo)
-            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22))
+            layoutParams = LinearLayout.LayoutParams(dp(20), dp(20))
         })
         ultronBadge.addView(TextView(activity).apply {
             text = "ULTRON"
@@ -172,6 +189,15 @@ class HomePage(
             letterSpacing = 0.18f
             includeFontPadding = false
             setPadding(dp(6), 0, 0, 0)
+        })
+        ultronBadge.addView(TextView(activity).apply {
+            text = "HUD ›"
+            setTextColor(Color.parseColor("#FFB0B7"))
+            textSize = 10.5f
+            typeface = NovaUi.inter(activity, 600)
+            letterSpacing = 0.08f
+            includeFontPadding = false
+            setPadding(dp(8), 0, 0, 0)
         })
         greetCol.addView(ultronBadge)
         greetCol.addView(greetSmall)

@@ -382,6 +382,19 @@ object UltronMission {
         }
     }
 
+    fun activeLiveId(): String? = liveMissionId
+
+    fun recent(ctx: Context, limit: Int = 8): List<JSONObject> {
+        return synchronized(lock) {
+            val list = readAll(ctx)
+            reconcile(list)
+            writeAll(ctx, list)
+            list.sortedByDescending { maxOf(it.optLong("updatedAt"), it.optLong("createdAt")) }
+                .take(limit.coerceAtLeast(1))
+                .map { JSONObject(it.toString()) }
+        }
+    }
+
     fun pauseActive(ctx: Context, reason: String = "panic"): Boolean {
         val appCtx = ctx.applicationContext ?: ctx
         val paused = synchronized(lock) {

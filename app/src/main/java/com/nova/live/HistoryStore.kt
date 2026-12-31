@@ -12,14 +12,14 @@ object HistoryStore {
     private const val MAX_TEXT = 2000
     private val lock = Any()
 
-    data class Entry(val time: Long, val who: String, val text: String)
+    data class Entry(val time: Long, val who: String, val text: String, val persona: String = "")
 
-    fun add(context: Context, who: String, text: String) {
+    fun add(context: Context, who: String, text: String, persona: String = "") {
         val clean = text.trim().take(MAX_TEXT)
         if (clean.isEmpty()) return
         synchronized(lock) {
             val list = read(context).toMutableList()
-            list.add(Entry(System.currentTimeMillis(), who, clean))
+            list.add(Entry(System.currentTimeMillis(), who, clean, persona.trim().lowercase()))
             while (list.size > MAX_ENTRIES) list.removeAt(0)
             write(context, list)
         }
@@ -37,7 +37,14 @@ object HistoryStore {
                 val o = arr.optJSONObject(i) ?: continue
                 val text = o.optString("text").trim()
                 if (text.isEmpty()) continue
-                out.add(Entry(o.optLong("time"), o.optString("who", "Nova"), text))
+                out.add(
+                    Entry(
+                        o.optLong("time"),
+                        o.optString("who", "Nova"),
+                        text,
+                        o.optString("persona", "")
+                    )
+                )
             }
             out.sortedBy { it.time }
         } catch (_: Throwable) {
@@ -53,6 +60,7 @@ object HistoryStore {
                     .put("time", e.time)
                     .put("who", e.who)
                     .put("text", e.text)
+                    .put("persona", e.persona)
             )
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

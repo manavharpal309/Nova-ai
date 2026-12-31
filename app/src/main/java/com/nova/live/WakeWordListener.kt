@@ -39,7 +39,29 @@ class WakeWordListener(
             "navva"
         )
         private val WORD_REGEX = Regex("[\\p{L}\\p{N}]+")
+        private val FIRST_WORD_REGEX = Regex("^[\\p{L}\\p{M}\\p{N}]+")
         private val DEVANAGARI_WAKE = Regex("नोवा|नोव्हा|नोव|नोबा|नोब")
+        private val ULTRON_TOKENS = setOf(
+            "ultron", "ultrone", "ultronn", "ultro", "ultroon", "altron",
+            "altronn", "ultran", "ultram", "ulrton", "utron", "ulttron",
+            "ulthron", "ooltron"
+        )
+        private val ULTRON_REGEX = Regex("ultr[aeiou]n{1,2}e?")
+        private val ULTRON_PAIR_FIRST = setOf("ultra", "all", "ul", "ool", "ull")
+        private val ULTRON_PAIR_SECOND = setOf("tron", "trone", "tronn", "tran")
+        private val ULTRON_DEVANAGARI = Regex("अल्ट्रॉन|अल्ट्रोन|अल्ट्रान|उल्ट्रॉन|अल्ट्रन|अल्ट्रोन्")
+        private val SUMMON_FILLERS = setOf(
+            "jago", "jaago", "jagao", "jaagao", "jaga", "jag", "uth", "utho",
+            "uthao", "uttho", "aao", "aaja", "aajao", "aa", "jao", "bulao",
+            "bula", "bulau", "bulana", "lao", "le", "lo", "ko", "mode",
+            "activate", "start", "on", "karo", "kar", "krdo", "kardo", "chalu",
+            "wake", "up", "rise", "come", "please", "hey", "ok", "okay", "abhi",
+            "suno", "aur", "and", "then", "phir", "to",
+            "जागो", "जगाओ", "उठो", "आओ", "आ", "बुलाओ", "बुला", "मोड", "ऑन",
+            "स्टार्ट", "करो", "चालू"
+        )
+
+        data class WakeHit(val query: String, val ultron: Boolean)
 
         fun matchWake(text: String, wakeWord: String = "nova", sensitivity: Int = 1): String? {
             val target = wakeWord.trim().lowercase(Locale.ROOT).ifEmpty { "nova" }
@@ -50,6 +72,74 @@ class WakeWordListener(
 
         fun matchesWake(text: String, wakeWord: String = "nova", sensitivity: Int = 1): Boolean =
             matchWake(text, wakeWord, sensitivity) != null
+
+        fun matchWakeHit(text: String, wakeWord: String = "nova", sensitivity: Int = 1): WakeHit? {
+            val target = wakeWord.trim().lowercase(Locale.ROOT).ifEmpty { "nova" }
+            val regular = matchWake(text, wakeWord, sensitivity)
+            if (regular != null) {
+                val ultronTarget = target == "ultron" || target.startsWith("ultron ")
+                return WakeHit(if (ultronTarget) stripLeadingFillers(regular) else regular, ultronTarget)
+            }
+            val ultronTail = matchUltronWake(text, sensitivity.coerceIn(0, 2)) ?: return null
+            return WakeHit(ultronTail, true)
+        }
+
+        private fun matchUltronWake(text: String, sensitivity: Int): String? {
+            val lower = text.lowercase(Locale.ROOT)
+            ULTRON_DEVANAGARI.find(lower)?.let { m ->
+                return stripSummonFillers(text, m.range.last)
+            }
+            val tokens = WORD_REGEX.findAll(lower).toList()
+            for (i in tokens.indices) {
+                val token = tokens[i].value
+                if (isUltronToken(token, sensitivity)) {
+                    return stripSummonFillers(text, tokens[i].range.last)
+                }
+                if (sensitivity >= 1 && token in ULTRON_PAIR_FIRST && i + 1 < tokens.size) {
+                    val next = tokens[i + 1].value
+                    if (next in ULTRON_PAIR_SECOND) {
+                        return stripSummonFillers(text, tokens[i + 1].range.last)
+                    }
+                }
+            }
+            return null
+        }
+
+        private fun isUltronToken(token: String, sensitivity: Int): Boolean {
+            if (token in ULTRON_TOKENS) return true
+            if (sensitivity >= 1 && ULTRON_REGEX.matches(token)) return true
+            if (sensitivity >= 2 && token.length in 5..8) {
+                if (token.startsWith("ultron") || token.startsWith("altron")) return true
+                if (editDistanceAtMostOne(token, "ultron")) return true
+            }
+            return false
+        }
+
+        private fun stripSummonFillers(text: String, endIndex: Int): String {
+            val raw = if (endIndex + 1 >= text.length) "" else text.substring(endIndex + 1)
+            return stripLeadingFillers(raw)
+        }
+
+        private fun stripLeadingFillers(query: String): String {
+            var rest = trimNonWord(query)
+            while (rest.isNotEmpty()) {
+                val m = FIRST_WORD_REGEX.find(rest) ?: break
+                val word = m.value.lowercase(Locale.ROOT)
+                if (word !in SUMMON_FILLERS) break
+                rest = trimNonWord(rest.substring(m.range.last + 1))
+            }
+            return rest
+        }
+
+        private fun isWordChar(c: Char): Boolean = c.isLetterOrDigit() || c in '\u0900'..'\u097F'
+
+        private fun trimNonWord(value: String): String {
+            var start = 0
+            var end = value.length
+            while (start < end && !isWordChar(value[start])) start++
+            while (end > start && !isWordChar(value[end - 1])) end--
+            return value.substring(start, end)
+        }
 
         private fun matchNova(text: String, sensitivity: Int): String? {
             val lower = text.lowercase(Locale.ROOT)
