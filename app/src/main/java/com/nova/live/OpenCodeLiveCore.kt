@@ -133,4 +133,15 @@ object OpenCodeLiveCore {
         if (flat.length <= max) return flat
         return flat.take(max - 1) + "…"
     }
+
+    fun fallbackModels(requested: String, freeModels: List<String>): List<String> {
+        val out = ArrayList<String>()
+        val req = requested.trim()
+        if (req.isNotEmpty()) out.add(req)
+        for (m in freeModels) {
+            val clean = m.trim()
+            if (clean.isNotEmpty() && !out.contains(clean)) out.add(clean)
+        }
+        return out
+    }
 }

@@ -51,6 +51,7 @@ object TermuxTool {
     private const val BUILD_SCRIPT = TERMUX_HOME + "/nova/build-apk.sh"
     private const val OPENCODE_BIN = TERMUX_BIN + "/opencode"
     private const val OPENCODE_LIVE_SCRIPT = TERMUX_HOME + "/.nova/opencode_live.py"
+    private const val OPENCODE_RUN_SCRIPT = TERMUX_HOME + "/.nova/opencode_run.py"
     private const val OPENCODE_POLL_MS = 1200L
     private const val JOBS_DIR = TERMUX_HOME + "/.nova/jobs"
     private const val SETSID_BIN = TERMUX_BIN + "/setsid"
@@ -77,7 +78,7 @@ def main():
         "off": 0, "carry": "", "steps": 0, "tools": 0, "errors": 0,
         "tokens": 0, "cost": 0.0, "session": "", "status": "Soch rahi hai…",
         "file": "", "last_error": "", "answer": "", "texts": [],
-        "events": [], "err_pending": False
+        "events": [], "err_pending": False, "last_marker": ""
     }
     try:
         if os.path.isfile(state_path):
@@ -141,8 +142,9 @@ def main():
             continue
         t = ev.get("type") or ""
         part = ev.get("part") or {}
-        if not st.get("session"):
-            st["session"] = ev.get("sessionID") or part.get("sessionID") or ""
+        sid_now = ev.get("sessionID") or part.get("sessionID") or ""
+        if sid_now:
+            st["session"] = sid_now
         if t == "step_start":
             st["steps"] = int(st.get("steps") or 0) + 1
             if int(st.get("steps") or 0) > 1:
@@ -291,7 +293,27 @@ def main():
                 sz = f.tell()
                 f.seek(max(0, sz - 4096))
                 raw = f.read().decode("utf-8", "replace")
-            err_lines = [one_line(x, 200) for x in raw.splitlines() if x.strip()]
+            raw_lines = [x.strip() for x in raw.splitlines() if x.strip()]
+            for line in raw_lines:
+                if line.startswith("NOVA_FALLBACK="):
+                    marker = line[len("NOVA_FALLBACK="):].strip()
+                    if marker and marker != st.get("last_marker"):
+                        st["last_marker"] = marker
+                        st["errors"] = int(st.get("errors") or 0) + 1
+                        emit("error", "Free limit: " + marker, 220)
+                        parts = marker.split(" -> ")
+                        nxt = parts[-1].strip() if len(parts) > 1 else ""
+                        st["last_error"] = "Free usage limit: " + marker
+                        st["status"] = ("Dusra free model try kar rahi hai: " + nxt) if nxt else "Free usage limit reached"
+                elif line.startswith("NOVA_OPENCODE_ERROR="):
+                    marker = line[len("NOVA_OPENCODE_ERROR="):].strip()
+                    if marker and marker != st.get("last_marker"):
+                        st["last_marker"] = marker
+                        st["errors"] = int(st.get("errors") or 0) + 1
+                        emit("error", marker, 240)
+                        st["last_error"] = marker
+                        st["status"] = "Fail ho gaya — error aaya"
+            err_lines = [one_line(x, 200) for x in raw_lines]
             keys = ("error", "exception", "unexpected", "panic", "traceback", "fatal")
             err_lines = [x for x in err_lines if any(k in x.lower() for k in keys)]
             stderr = "\n".join(err_lines[-2:])
@@ -326,6 +348,109 @@ def main():
         out["events"].pop(0)
         js = json.dumps(out, ensure_ascii=False)
     print(js)
+
+main()
+"""
+
+    private const val OPENCODE_RUN_PY = """import os, signal, subprocess, sys, threading
+
+QUOTA_KEYS = ("free usage limit reached", "usage limit reached", "free-limit")
+OPENCODE_BIN_DEFAULT = "/data/data/com.termux/files/usr/bin/opencode"
+
+def err_line(text):
+    try:
+        sys.stderr.buffer.write((str(text) + "\n").encode("utf-8", "replace"))
+        sys.stderr.buffer.flush()
+    except Exception:
+        pass
+
+def kill_hard(p):
+    try:
+        if p.poll() is None:
+            os.killpg(p.pid, signal.SIGKILL)
+    except Exception:
+        pass
+
+def main():
+    args = sys.argv[1:]
+    if len(args) < 3:
+        err_line("NOVA_OPENCODE_ERROR=opencode runner args missing")
+        sys.exit(2)
+    requested = args[0].strip()
+    session = args[1].strip()
+    task = args[2]
+    models = []
+    for m in [requested] + args[3:]:
+        m = m.strip()
+        if m and m not in models:
+            models.append(m)
+    if not models:
+        err_line("NOVA_OPENCODE_ERROR=koi opencode model select nahi hua")
+        sys.exit(2)
+    bin_path = os.environ.get("NOVA_OPENCODE_BIN") or OPENCODE_BIN_DEFAULT
+    env = dict(os.environ)
+    for idx, model in enumerate(models):
+        cmd = [bin_path, "run", "--print-logs", "--log-level", "ERROR",
+               "--auto", "--format", "json", "-m", model]
+        if session and idx == 0:
+            cmd += ["-s", session]
+        cmd += ["--", task]
+        try:
+            proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, start_new_session=True)
+        except Exception as e:
+            err_line("NOVA_OPENCODE_ERROR=opencode start fail: %s" % e)
+            sys.exit(1)
+        quota_hit = [False]
+
+        def pump_out(p=proc):
+            try:
+                while True:
+                    chunk = p.stdout.readline()
+                    if not chunk:
+                        break
+                    sys.stdout.buffer.write(chunk)
+                    sys.stdout.buffer.flush()
+            except Exception:
+                pass
+
+        def pump_err(p=proc, m=model, i=idx, flag=quota_hit):
+            try:
+                while True:
+                    raw = p.stderr.readline()
+                    if not raw:
+                        break
+                    sys.stderr.buffer.write(raw)
+                    sys.stderr.buffer.flush()
+                    low = raw.decode("utf-8", "replace").lower()
+                    if not flag[0] and any(k in low for k in QUOTA_KEYS):
+                        flag[0] = True
+                        if i + 1 < len(models):
+                            err_line("NOVA_FALLBACK=%s -> %s" % (m, models[i + 1]))
+                        else:
+                            err_line("NOVA_OPENCODE_ERROR=Saare free models ka usage limit reach ho gaya. Thodi der baad retry karo ya OpenCode Go subscribe karo.")
+                        try:
+                            os.killpg(p.pid, signal.SIGTERM)
+                        except Exception:
+                            pass
+                        timer = threading.Timer(1.5, lambda pp=p: kill_hard(pp))
+                        timer.daemon = True
+                        timer.start()
+            except Exception:
+                pass
+
+        t_out = threading.Thread(target=pump_out)
+        t_err = threading.Thread(target=pump_err)
+        t_out.start()
+        t_err.start()
+        rc = proc.wait()
+        t_out.join(timeout=2.0)
+        t_err.join(timeout=2.0)
+        if quota_hit[0]:
+            if idx + 1 < len(models):
+                continue
+            sys.exit(1)
+        sys.exit(rc)
 
 main()
 """
@@ -791,9 +916,8 @@ main()
             }
             val type = ev.optString("type")
             val part = ev.optJSONObject("part")
-            if (sessionId.isEmpty()) {
-                sessionId = ev.optString("sessionID").ifEmpty { part?.optString("sessionID").orEmpty() }
-            }
+            val sid = ev.optString("sessionID").ifEmpty { part?.optString("sessionID").orEmpty() }
+            if (sid.isNotEmpty()) sessionId = sid
             when (type) {
                 "text" -> {
                     val t = part?.optString("text").orEmpty()
@@ -1027,6 +1151,9 @@ main()
         if (workdir.contains("..")) return fail("workdir me .. allowed nahi hai")
         val model = args.optString("model").trim().ifEmpty { Prefs.opencodeModel(app) }
         val sessionId = args.optString("session_id").trim()
+        val models = OpenCodeLiveCore.fallbackModels(model, Prefs.OPENCODE_FREE_MODELS)
+            .ifEmpty { listOf(Prefs.DEFAULT_OPENCODE_MODEL) }
+        val primaryModel = models.first()
         val command = buildString {
             append("export HOME=").append(shq(TERMUX_HOME))
             append(" PREFIX=").append(shq(TERMUX_PREFIX))
@@ -1038,15 +1165,18 @@ main()
             append(OPENCODE_LIVE_PY)
             if (!OPENCODE_LIVE_PY.endsWith("\n")) append("\n")
             append("NOVA_LIVE_PY_EOF\n")
-            append("cd ").append(shq(workdir)).append(" && exec ").append(shq(OPENCODE_BIN))
-            append(" run --auto --format json -m ").append(shq(model))
-            if (sessionId.isNotEmpty()) append(" -s ").append(shq(sessionId))
-            append(" -- ").append(shq(task))
+            append("cat > ").append(shq(OPENCODE_RUN_SCRIPT)).append(" <<'NOVA_RUN_PY_EOF'\n")
+            append(OPENCODE_RUN_PY)
+            if (!OPENCODE_RUN_PY.endsWith("\n")) append("\n")
+            append("NOVA_RUN_PY_EOF\n")
+            append("cd ").append(shq(workdir)).append(" && exec python3 ").append(shq(OPENCODE_RUN_SCRIPT))
+            append(" ").append(shq(primaryModel)).append(" ").append(shq(sessionId)).append(" ").append(shq(task))
+            for (m in models) append(" ").append(shq(m))
         }
         val label = "OpenCode: " + task.replace(Regex("\\s+"), " ").take(70)
-        val (job, err) = start(app, "opencode", label, command, workdir, "opencode run -m $model")
+        val (job, err) = start(app, "opencode", label, command, workdir, "opencode run -m $primaryModel")
         if (job == null) return err ?: fail("OpenCode start nahi ho saka")
-        OpenCodeLive.start(job.id, task, model, workdir)
+        OpenCodeLive.start(job.id, task, primaryModel, workdir)
         startOpenCodeLivePoller(app, job)
         val finished = await(job, OPENCODE_WAIT_MS)
         if (finished != null) return finished
@@ -1055,7 +1185,7 @@ main()
             .put("pending", true)
             .put("completed", false)
             .put("job_id", job.id)
-            .put("model", model)
+            .put("model", primaryModel)
             .put(
                 "result",
                 "OpenCode abhi kaam kar raha hai (job_id=${job.id}; 8 min me finish nahi hua). Abhi success mat bolo. " +

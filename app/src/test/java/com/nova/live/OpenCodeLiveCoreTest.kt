@@ -112,6 +112,24 @@ class OpenCodeLiveCoreTest {
     }
 
     @Test
+    fun fallbackModelsPutsRequestedFirstAndDedupes() {
+        val free = listOf("opencode/a-free", "opencode/b-free", "opencode/a-free")
+        assertEquals(
+            listOf("opencode/custom", "opencode/a-free", "opencode/b-free"),
+            OpenCodeLiveCore.fallbackModels(" opencode/custom ", free)
+        )
+        assertEquals(
+            listOf("opencode/b-free", "opencode/a-free"),
+            OpenCodeLiveCore.fallbackModels("opencode/b-free", free)
+        )
+        assertEquals(
+            listOf("opencode/a-free", "opencode/b-free"),
+            OpenCodeLiveCore.fallbackModels("   ", free)
+        )
+        assertEquals(emptyList<String>(), OpenCodeLiveCore.fallbackModels("", emptyList()))
+    }
+
+    @Test
     fun liveStoreTracksRunUntilFinishAndDismiss() {
         OpenCodeLive.resetForTest()
         OpenCodeLive.start(11, "Website banao", "opencode/free", "/home/nova", now = 1000L)
