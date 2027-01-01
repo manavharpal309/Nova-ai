@@ -1365,16 +1365,17 @@ class MainActivity : Activity() {
         overlayCategory = null
         showOverlay("settings", settingsUi.mainPage(
             onBack = { closeOverlay() },
-            onCategory = { cat -> openSettingsCategory(cat) }
+            onCategory = { cat -> openSettingsCategory(cat) },
+            onSearchResult = { cat, focus -> openSettingsCategory(cat, focus) }
         ))
     }
 
-    private fun openSettingsCategory(cat: String) {
+    private fun openSettingsCategory(cat: String, focus: String? = null) {
         overlayCategory = cat
         showOverlay("settings", settingsUi.categoryPage(cat, onBack = {
             overlayCategory = null
             showSettingsPage()
-        }))
+        }, focus = focus))
     }
 
     private fun showHistoryPage() {

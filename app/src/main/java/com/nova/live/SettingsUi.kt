@@ -4,10 +4,15 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.text.Editable
 import android.text.InputType
+import android.text.TextUtils
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -47,20 +52,37 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
         val tint: Int
     )
 
-    private val categories = listOf(
-        Category("themes", "Themes Studio", "Avatar, theme, surface aur font customize karo", "palette", NovaUi.violet),
-        Category("call", "AI Call Assistant", "Call screening, spam aur unknown calls", "phone", NovaUi.blue),
-        Category("assistant", "Assistant", "Sub-agents: Gemini + DeepSeek aur API keys", "bot", NovaUi.green),
-        Category("voice", "Voice & Noise Guard", "Voice, language, wake word aur noise guard", "volume", NovaUi.sky),
-        Category("agent", "Agent & Termux", "OpenCode, Termux, APK build aur autonomous agents", "bot", NovaUi.violet),
-        Category("kaam", "Permissions & Kaam", "SMS, contacts, location, media, system aur Termux permissions", "bolt", NovaUi.amber),
-        Category("social", "Social & Connectors", "Apps aur connectors ke shortcuts", "globe", NovaUi.pink),
-        Category("connectors", "Connectors & Sync", "Email, Auto-reply, Birthdays, Habits, Smart Home, PC aur Cloud Sync", "key", NovaUi.sky),
-        Category("advanced", "Advanced features", "History, agent, diagnostics aur full settings", "settings", NovaUi.violet),
-        Category("safety", "Look & Safety", "Themes, memory aur privacy controls", "shield", NovaUi.green)
+    private val categoryStyle: Map<String, Pair<String, Int>> = mapOf(
+        "themes" to ("palette" to NovaUi.violet),
+        "call" to ("phone" to NovaUi.blue),
+        "assistant" to ("bot" to NovaUi.green),
+        "voice" to ("volume" to NovaUi.sky),
+        "agent" to ("bot" to NovaUi.violet),
+        "kaam" to ("bolt" to NovaUi.amber),
+        "social" to ("globe" to NovaUi.pink),
+        "connectors" to ("key" to NovaUi.sky),
+        "advanced" to ("settings" to NovaUi.violet),
+        "safety" to ("shield" to NovaUi.green)
     )
 
-    fun mainPage(onBack: () -> Unit, onCategory: (String) -> Unit): View {
+    private val categories = SettingsSearchCore.sections.map { section ->
+        val style = categoryStyle[section.key]
+        Category(
+            section.key,
+            section.title,
+            section.desc,
+            style?.first ?: "settings",
+            style?.second ?: NovaUi.violet
+        )
+    }
+
+    private var lastSearchQuery: String = ""
+
+    fun mainPage(
+        onBack: () -> Unit,
+        onCategory: (String) -> Unit,
+        onSearchResult: (String, String?) -> Unit = { key, _ -> onCategory(key) }
+    ): View {
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(4), dp(18), dp(24))
@@ -116,6 +138,59 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
 
         content.addView(NovaUi.sectionTitle(activity, "Settings"))
 
+        val catList = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val resultsBox = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+
+        val searchField = EditText(activity).apply {
+            hint = "Settings search karo… (theme, voice, paisa, alarm)"
+            setHintTextColor(NovaUi.subtext)
+            setTextColor(NovaUi.text)
+            textSize = 14f
+            typeface = NovaUi.inter(activity, 400)
+            inputType = InputType.TYPE_CLASS_TEXT
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            setSingleLine(true)
+            background = null
+            setPadding(dp(10), dp(11), dp(6), dp(11))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val clearBtn = FrameLayout(activity).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+            visibility = View.GONE
+            setOnClickListener { searchField.setText("") }
+        }
+        clearBtn.addView(NovaIconView(activity).apply {
+            name = "close"
+            tint = NovaUi.subtext
+        }, FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER))
+        val searchBox = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = NovaUi.rounded(activity, NovaUi.field, 20f, NovaUi.stroke, 1f)
+            setPadding(dp(12), dp(2), dp(6), dp(2))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(2)
+                bottomMargin = dp(6)
+            }
+        }
+        searchBox.addView(NovaIconView(activity).apply {
+            name = "search"
+            tint = NovaUi.subtext
+        }, LinearLayout.LayoutParams(dp(18), dp(18)))
+        searchBox.addView(searchField)
+        searchBox.addView(clearBtn)
+        content.addView(searchBox)
+        content.addView(catList)
+        content.addView(resultsBox)
+
         for (cat in categories) {
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -160,13 +235,75 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
                 name = "chevron"
                 tint = Clay.withAlpha(NovaUi.subtext, 160)
             }, LinearLayout.LayoutParams(dp(18), dp(18)))
-            content.addView(row)
+            catList.addView(row)
+        }
+
+        fun openHit(hit: SettingsSearchCore.Hit) {
+            hideKeyboard(searchField)
+            val entry = hit.entry
+            if (entry == null) {
+                hit.section?.key?.let { onCategory(it) }
+                return
+            }
+            if (entry.categoryKey == SettingsSearchCore.LEGACY) {
+                host.settingsOpenFullLegacy()
+            } else {
+                onSearchResult(entry.categoryKey, entry.title)
+            }
+        }
+
+        fun render(raw: String) {
+            lastSearchQuery = raw
+            val query = raw.trim()
+            clearBtn.visibility = if (raw.isEmpty()) View.GONE else View.VISIBLE
+            if (query.isEmpty()) {
+                catList.visibility = View.VISIBLE
+                resultsBox.visibility = View.GONE
+                resultsBox.removeAllViews()
+                return
+            }
+            catList.visibility = View.GONE
+            resultsBox.visibility = View.VISIBLE
+            resultsBox.removeAllViews()
+            val hits = SettingsSearchCore.search(query)
+            if (hits.isEmpty()) {
+                val empty = card(8)
+                empty.addView(textTitle("Koi setting nahi mili"))
+                empty.addView(textDesc("\"$query\" se koi setting match nahi hui. Aise try karo: theme, voice, noise, wake word, paisa, termux."))
+                resultsBox.addView(empty)
+                return
+            }
+            resultsBox.addView(TextView(activity).apply {
+                text = if (hits.size == 1) "1 setting mili" else "${hits.size} settings mili"
+                setTextColor(NovaUi.subtext)
+                textSize = 11.5f
+                typeface = NovaUi.inter(activity, 600)
+                letterSpacing = 0.06f
+                setPadding(dp(4), dp(4), 0, dp(6))
+            })
+            for (hit in hits) {
+                resultsBox.addView(searchResultRow(hit) { openHit(hit) })
+            }
+        }
+
+        searchField.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                render(s?.toString().orEmpty())
+            }
+        })
+        if (lastSearchQuery.isNotBlank()) {
+            searchField.setText(lastSearchQuery)
+            searchField.setSelection(searchField.text.length)
+        } else {
+            render("")
         }
 
         return shell("Settings", "Nova ko apne jaisa banao", onBack, content, scroll = false)
     }
 
-    fun categoryPage(key: String, onBack: () -> Unit): View {
+    fun categoryPage(key: String, onBack: () -> Unit, focus: String? = null): View {
         val content = when (key) {
             "themes" -> themesContent()
             "call" -> callContent()
@@ -181,7 +318,9 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
             else -> LinearLayout(activity)
         }
         val title = categories.firstOrNull { it.key == key }?.title ?: "Settings"
-        return shell(title, null, onBack, content, scroll = true)
+        val page = shell(title, null, onBack, content, scroll = true)
+        if (!focus.isNullOrBlank()) applyFocus(page, content, focus)
+        return page
     }
 
     // ---------- shell & helpers ----------
@@ -367,6 +506,153 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
             this.tint = Clay.withAlpha(NovaUi.subtext, 150)
         }, LinearLayout.LayoutParams(dp(16), dp(16)))
         return row
+    }
+
+    private fun searchResultRow(hit: SettingsSearchCore.Hit, onClick: () -> Unit): View {
+        val entry = hit.entry
+        val key = hit.key
+        val cat = categories.firstOrNull { it.key == key }
+        val legacy = entry?.categoryKey == SettingsSearchCore.LEGACY
+        val icon = if (legacy) "settings" else (cat?.icon ?: if (hit.isSection) "settings" else "search")
+        val tint = if (legacy) NovaUi.violet else (cat?.tint ?: NovaUi.accent)
+        val label = when {
+            hit.isSection -> "SECTION"
+            legacy -> "FULL SETTINGS"
+            else -> SettingsSearchCore.categoryTitle(key).uppercase(Locale.ROOT)
+        }
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(11), dp(10), dp(11))
+            background = NovaUi.ripple(activity, NovaUi.cardBg(activity, 18f))
+            elevation = NovaUi.dp(activity, 1f).toFloat()
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(7) }
+            setOnClickListener { onClick() }
+        }
+        val iconBox = FrameLayout(activity).apply {
+            background = NovaUi.rounded(activity, Clay.withAlpha(tint, 24), 13f)
+        }
+        iconBox.addView(NovaIconView(activity).apply {
+            name = icon
+            this.tint = tint
+        }, FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
+        row.addView(iconBox, LinearLayout.LayoutParams(dp(38), dp(38)))
+        val textBox = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, dp(6), 0)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        textBox.addView(TextView(activity).apply {
+            text = label
+            setTextColor(tint)
+            textSize = 9.5f
+            typeface = NovaUi.inter(activity, 700)
+            letterSpacing = 0.08f
+        })
+        textBox.addView(TextView(activity).apply {
+            text = hit.title
+            setTextColor(NovaUi.text)
+            textSize = 14.5f
+            typeface = NovaUi.inter(activity, 600)
+            setPadding(0, dp(1), 0, 0)
+        })
+        textBox.addView(TextView(activity).apply {
+            text = hit.desc
+            setTextColor(NovaUi.subtext)
+            textSize = 11.5f
+            typeface = NovaUi.inter(activity, 400)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(2), 0, 0)
+        })
+        row.addView(textBox)
+        row.addView(NovaIconView(activity).apply {
+            name = "chevron"
+            this.tint = Clay.withAlpha(NovaUi.subtext, 150)
+        }, LinearLayout.LayoutParams(dp(16), dp(16)))
+        return row
+    }
+
+    private fun hideKeyboard(view: View) {
+        try {
+            val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.hideSoftInputFromWindow(view.windowToken, 0)
+        } catch (_: Throwable) {
+        }
+        view.clearFocus()
+    }
+
+    private fun applyFocus(page: View, content: View, focus: String) {
+        val scroll = ((page as? ViewGroup)?.let { vg ->
+            (0 until vg.childCount).map { vg.getChildAt(it) }.firstOrNull { it is ScrollView }
+        } as? ScrollView) ?: return
+        val target = findTitleView(content, focus) ?: return
+        scroll.post {
+            try {
+                target.requestRectangleOnScreen(
+                    android.graphics.Rect(0, 0, target.width.coerceAtLeast(1), target.height.coerceAtLeast(1)),
+                    true
+                )
+            } catch (_: Throwable) {
+            }
+            highlightView(target)
+        }
+    }
+
+    private fun findTitleView(root: View, title: String): TextView? {
+        val want = title.lowercase(Locale.ROOT).replace(Regex("\\s+"), " ").trim()
+        var found: TextView? = null
+        var partial: TextView? = null
+        fun walk(v: View) {
+            if (found != null) return
+            if (v is TextView) {
+                val text = v.text?.toString().orEmpty()
+                    .lowercase(Locale.ROOT).replace(Regex("\\s+"), " ").trim()
+                if (text == want && v.visibility == View.VISIBLE) {
+                    found = v
+                    return
+                }
+                if (partial == null && text.isNotEmpty() && v.visibility == View.VISIBLE &&
+                    (text.startsWith(want) || text.contains(want))
+                ) {
+                    partial = v
+                }
+            }
+            if (v is ViewGroup) {
+                for (i in 0 until v.childCount) {
+                    walk(v.getChildAt(i))
+                    if (found != null) return
+                }
+            }
+        }
+        walk(root)
+        return found ?: partial
+    }
+
+    private fun highlightView(v: TextView) {
+        val origBg = v.background
+        val l = v.paddingLeft
+        val t = v.paddingTop
+        val r = v.paddingRight
+        val b = v.paddingBottom
+        val origColor = v.currentTextColor
+        try {
+            v.background = NovaUi.rounded(activity, Clay.withAlpha(NovaUi.accent, 56), 12f)
+            v.setPadding(dp(8), dp(4), dp(8), dp(4))
+            v.setTextColor(NovaUi.text)
+        } catch (_: Throwable) {
+        }
+        v.postDelayed({
+            try {
+                v.background = origBg
+                v.setPadding(l, t, r, b)
+                v.setTextColor(origColor)
+            } catch (_: Throwable) {
+            }
+        }, 2200)
     }
 
     private fun selectableChips(
