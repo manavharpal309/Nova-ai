@@ -1330,11 +1330,14 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
             true
         ) { if (NovaWakeService.running) NovaWakeService.restart(activity) })
         wake.addView(toggle(
-            "Corner orb indicator",
-            "Display ke corner me chhota orb dikhega. \"Hey Nova\" bolne par violet aur \"Hey Ultron\" bolne par crimson glow karke activate hoga. Display over other apps permission chahiye.",
+            "Edge RGB light",
+            "Nova khulne par display ke charo taraf RGB light dikhegi. \"Hey Nova\" bolne par violet aur \"Hey Ultron\" bolne par crimson flash hoga; baaki time ye hidden rehti hai. Display over other apps permission chahiye.",
             Prefs.KEY_WAKE_ORB,
             true
-        ) { NovaWakeService.refreshOrb(activity) })
+        ) {
+            NovaWakeService.refreshOrb(activity)
+            activity.refreshWakeEdge()
+        })
         wake.addView(saveButton("Wake word save karo") {
             val word = wakeField.text.toString().trim().ifEmpty { "Nova" }.take(30)
             Prefs.get(activity).edit()

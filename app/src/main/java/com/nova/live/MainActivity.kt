@@ -90,6 +90,7 @@ class MainActivity : Activity() {
     }
 
     private lateinit var root: FrameLayout
+    private var wakeEdge: WakeEdgeView? = null
     private lateinit var orb: HeroAvatarView
     private lateinit var status: TextView
     private lateinit var messages: LinearLayout
@@ -609,6 +610,10 @@ class MainActivity : Activity() {
         ConfirmBus.handler = null
         main.removeCallbacks(healthTick)
         main.removeCallbacks(hudRefresh)
+        wakeEdge?.let {
+            it.clearFlash()
+            it.visibility = View.GONE
+        }
         updateAvatarPlayback()
         if (::scanPage.isInitialized) scanPage.onPause()
     }
@@ -632,6 +637,7 @@ class MainActivity : Activity() {
             }
         }
         wakeFailed = false
+        refreshWakeEdge()
         updateAvatarPlayback()
         if (VoiceGuardian.awayArmed(this) && !VoiceGuardianService.running) {
             VoiceGuardianService.start(this)
@@ -805,7 +811,30 @@ class MainActivity : Activity() {
     private fun consumePendingWake() {
         if (!pendingWake) return
         pendingWake = false
+        flashWakeEdge(pendingWakeUltron)
         handleWakeWord()
+    }
+
+    fun refreshWakeEdge() {
+        val edge = wakeEdge ?: return
+        val on = Prefs.wakeOrb(this)
+        edge.idleEnabled = on
+        if (on && resumed) {
+            edge.visibility = View.VISIBLE
+            edge.bringToFront()
+        } else {
+            edge.visibility = View.GONE
+            edge.clearFlash()
+        }
+    }
+
+    private fun flashWakeEdge(ultron: Boolean) {
+        if (!Prefs.wakeOrb(this)) return
+        val edge = wakeEdge ?: return
+        if (edge.visibility != View.VISIBLE) edge.visibility = View.VISIBLE
+        edge.idleEnabled = true
+        edge.bringToFront()
+        edge.flash(ultron)
     }
 
     private fun wakePermissionIssues(): Array<String> {
@@ -1036,6 +1065,12 @@ class MainActivity : Activity() {
         root.addView(overlayHost, pageFrame())
 
         drawer = NovaDrawer(this, root) { action -> handleDrawerAction(action) }
+
+        wakeEdge = WakeEdgeView(this).apply {
+            visibility = View.GONE
+            idleEnabled = Prefs.wakeOrb(this@MainActivity)
+        }
+        root.addView(wakeEdge, pageFrame())
 
         settingsUi = SettingsUi(this, settingsHost)
         onboardingUi = OnboardingUi(

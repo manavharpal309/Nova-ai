@@ -134,9 +134,7 @@ class NovaWakeService : Service() {
 
         fun refreshOrb(context: Context) {
             val svc = current ?: return
-            svc.main.post {
-                if (!svc.paused && running) svc.orb().showIdle() else svc.wakeOrb?.setWanted(false)
-            }
+            svc.main.post { svc.wakeOrb?.refresh() }
         }
 
         internal fun clearError() {
@@ -146,7 +144,7 @@ class NovaWakeService : Service() {
 
     private val main = Handler(Looper.getMainLooper())
     private var listener: VoskWakeListener? = null
-    private var wakeOrb: WakeCornerOrb? = null
+    private var wakeOrb: WakeEdgeLight? = null
     private var mediaSession: MediaSession? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var paused = false
@@ -219,7 +217,7 @@ class NovaWakeService : Service() {
     private fun wakeLabel(): String =
         Prefs.wakeWord(this).replaceFirstChar { it.uppercase() }
 
-    private fun orb(): WakeCornerOrb = wakeOrb ?: WakeCornerOrb(this).also { wakeOrb = it }
+    private fun orb(): WakeEdgeLight = wakeOrb ?: WakeEdgeLight(this).also { wakeOrb = it }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action ?: ACTION_START
@@ -289,7 +287,6 @@ class NovaWakeService : Service() {
         )
         acquireWakeLock()
         if (!startForegroundCompat(notification)) return START_NOT_STICKY
-        if (!paused) orb().showIdle()
         if (!paused && listener?.isActive == true) {
             listening = true
             return START_STICKY
@@ -315,7 +312,6 @@ class NovaWakeService : Service() {
     private fun resumeInternal() {
         if (!canStart(this)) return
         paused = false
-        orb().showIdle()
         if (listener?.isActive == true) {
             listening = true
             updateNotification(
@@ -386,7 +382,6 @@ class NovaWakeService : Service() {
                     if (gen == listenGeneration && running && !paused) {
                         listening = true
                         Diag.resolve(this, "Wake")
-                        orb().showIdle()
                         updateNotification(
                             "Awaaz sunne ke liye taiyaar (local)",
                             tapToTalk = false,
