@@ -50,6 +50,8 @@ object TermuxTool {
     private const val TERMUX_HOME = "/data/data/com.termux/files/home"
     private const val BUILD_SCRIPT = TERMUX_HOME + "/nova/build-apk.sh"
     private const val OPENCODE_BIN = TERMUX_BIN + "/opencode"
+    private const val OPENCODE_LIVE_SCRIPT = TERMUX_HOME + "/.nova/opencode_live.py"
+    private const val OPENCODE_POLL_MS = 2200L
     private const val JOBS_DIR = TERMUX_HOME + "/.nova/jobs"
     private const val SETSID_BIN = TERMUX_BIN + "/setsid"
     private const val TAIL_BIN = TERMUX_BIN + "/tail"
@@ -60,6 +62,273 @@ object TermuxTool {
     private const val QUICK_WAIT_MS = 20_000L
     private const val MAX_JOBS_KEPT = 30
     private const val LOG_TAIL_DEFAULT = 200
+
+    private const val OPENCODE_LIVE_PY = """import base64, json, os, sys
+
+def one_line(s, n):
+    s = " ".join(str(s).split())
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+def main():
+    log_path = sys.argv[1]
+    err_path = sys.argv[2]
+    state_path = sys.argv[3]
+    st = {
+        "off": 0, "carry": "", "steps": 0, "tools": 0, "errors": 0,
+        "tokens": 0, "cost": 0.0, "session": "", "status": "Soch rahi hai…",
+        "file": "", "last_error": "", "answer": "", "texts": [],
+        "events": [], "err_pending": False
+    }
+    try:
+        if os.path.isfile(state_path):
+            with open(state_path, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+            if isinstance(loaded, dict):
+                st.update(loaded)
+    except Exception:
+        pass
+    events = list(st.get("events") or [])
+    texts = list(st.get("texts") or [])
+
+    def emit(kind, text, limit=220):
+        if kind == "code":
+            t = str(text)[:1200]
+        else:
+            t = one_line(text, limit)
+        events.append({"k": kind, "t": t})
+        if len(events) > 60:
+            del events[: len(events) - 60]
+
+    carry = b""
+    try:
+        raw_carry = st.get("carry") or ""
+        if raw_carry:
+            carry = base64.b64decode(raw_carry.encode("ascii"))
+    except Exception:
+        carry = b""
+    off = int(st.get("off") or 0)
+    lines = []
+    if os.path.isfile(log_path):
+        try:
+            size = os.path.getsize(log_path)
+            if size < off:
+                off = 0
+                carry = b""
+            with open(log_path, "rb") as f:
+                f.seek(off)
+                data = f.read(524288)
+            if data:
+                off += len(data)
+                buf = carry + data
+                idx = buf.rfind(b"\n")
+                if idx >= 0:
+                    lines = buf[: idx + 1].decode("utf-8", "replace").splitlines()
+                    carry = buf[idx + 1 :]
+                else:
+                    carry = buf
+        except Exception:
+            pass
+    st["off"] = off
+    st["carry"] = base64.b64encode(carry).decode("ascii") if carry else ""
+
+    for raw in lines:
+        raw = raw.strip()
+        if not raw.startswith("{"):
+            continue
+        try:
+            ev = json.loads(raw)
+        except Exception:
+            continue
+        t = ev.get("type") or ""
+        part = ev.get("part") or {}
+        if not st.get("session"):
+            st["session"] = ev.get("sessionID") or part.get("sessionID") or ""
+        if t == "step_start":
+            st["steps"] = int(st.get("steps") or 0) + 1
+            if int(st.get("steps") or 0) > 1:
+                st["status"] = "Soch rahi hai…"
+        elif t == "text":
+            txt = (part.get("text") or "").strip()
+            if txt:
+                texts.append(txt)
+                if len(texts) > 12:
+                    del texts[:-12]
+                emit("text", txt, 500)
+                st["status"] = "Jawab likh rahi hai…"
+        elif t == "tool_use":
+            tool = part.get("tool") or ""
+            state = part.get("state") or {}
+            stat = state.get("status") or ""
+            inp = state.get("input") or {}
+            meta = state.get("metadata") or {}
+            title = state.get("title") or ""
+            out = state.get("output") or ""
+            st["tools"] = int(st.get("tools") or 0) + 1
+            err_now = False
+            if tool in ("read", "write", "edit"):
+                fp = inp.get("filePath") or title or ""
+                if fp:
+                    st["file"] = os.path.basename(str(fp))
+            if tool == "bash":
+                cmd = str(inp.get("command") or title or "")
+                emit("cmd", "> " + one_line(cmd, 160))
+                st["status"] = "Command chal raha hai: " + one_line(cmd, 80)
+                exit_code = meta.get("exit", meta.get("exitCode"))
+                if stat == "error" or (isinstance(exit_code, int) and exit_code != 0):
+                    err_now = True
+                    out_txt = one_line(out, 180) if out else ("exit " + str(exit_code))
+                    emit("error", "Command fail: " + out_txt, 240)
+                    st["last_error"] = out_txt
+                    st["status"] = "Error aaya — fix kar rahi hai…"
+            elif tool == "edit":
+                name = os.path.basename(str(inp.get("filePath") or title or "file"))
+                fd = meta.get("filediff") or {}
+                adds, dels = fd.get("additions"), fd.get("deletions")
+                tag = ""
+                if isinstance(adds, int) or isinstance(dels, int):
+                    tag = " (+{} −{})".format(adds or 0, dels or 0)
+                emit("edit", "Edit " + name + tag)
+                diff = meta.get("diff") or fd.get("patch") or ""
+                shown = []
+                for ln in str(diff).splitlines():
+                    if ln.startswith(("+++", "---", "Index:", "===")):
+                        continue
+                    if ln.startswith(("+", "-", "@@")):
+                        shown.append(ln[:180])
+                    if len(shown) >= 8:
+                        break
+                if shown:
+                    emit("code", "\n".join(shown))
+                st["status"] = "Code edit kiya: " + name
+                if stat == "error":
+                    err_now = True
+                    msg = one_line(out or "edit failed", 180)
+                    emit("error", "Edit fail: " + msg, 240)
+                    st["last_error"] = msg
+                    st["status"] = "Error aaya — fix kar rahi hai…"
+            elif tool == "write":
+                name = os.path.basename(str(inp.get("filePath") or title or "file"))
+                content = str(inp.get("content") or "")
+                nlines = content.count("\n") + 1 if content else 0
+                emit("write", "Write " + name + (" ({} lines)".format(nlines) if nlines else ""))
+                preview = ["+ " + ln[:180] for ln in content.splitlines()[:6]]
+                if preview:
+                    emit("code", "\n".join(preview))
+                st["status"] = "File likh rahi hai: " + name
+                if stat == "error":
+                    err_now = True
+                    msg = one_line(out or "write failed", 180)
+                    emit("error", "Write fail: " + msg, 240)
+                    st["last_error"] = msg
+                    st["status"] = "Error aaya — fix kar rahi hai…"
+            elif tool == "read":
+                name = os.path.basename(str(inp.get("filePath") or title or "file"))
+                emit("read", "Read " + name)
+                st["status"] = "File padh rahi hai: " + name
+            elif tool in ("glob", "grep", "list", "codesearch", "code_search"):
+                what = inp.get("pattern") or title or tool
+                emit("search", tool + ": " + one_line(what, 120))
+                st["status"] = "Search kar rahi hai…"
+            elif tool in ("todowrite", "todo", "task", "plan"):
+                emit("plan", one_line(title or tool, 160))
+                st["status"] = "Plan bana rahi hai…"
+            elif tool in ("webfetch", "websearch", "fetch"):
+                what = inp.get("url") or inp.get("query") or title or ""
+                emit("web", tool + ": " + one_line(what, 140))
+                st["status"] = "Web check kar rahi hai…"
+            else:
+                emit("tool", tool + (": " + title if title else ""), 160)
+                st["status"] = (tool or "Tool") + " chala raha hai…"
+            if stat == "error" and not err_now:
+                err_now = True
+                msg = one_line(out or (tool + " failed"), 180)
+                emit("error", tool + " fail: " + msg, 240)
+                st["last_error"] = msg
+                st["status"] = "Error aaya — fix kar rahi hai…"
+            if err_now:
+                st["errors"] = int(st.get("errors") or 0) + 1
+                st["err_pending"] = True
+            elif tool in ("bash", "edit", "write") and st.get("err_pending"):
+                if tool == "bash":
+                    target = one_line(inp.get("command") or title or "command", 100)
+                else:
+                    target = os.path.basename(str(inp.get("filePath") or title or "file"))
+                emit("fixed", "Fix ho gaya: " + target, 160)
+                st["err_pending"] = False
+                st["status"] = "Fix ho gaya ✓"
+        elif t == "step_finish":
+            tk = part.get("tokens") or {}
+            try:
+                st["tokens"] = int(st.get("tokens") or 0) + int(tk.get("total") or 0)
+            except Exception:
+                pass
+            try:
+                st["cost"] = float(st.get("cost") or 0.0) + float(part.get("cost") or 0.0)
+            except Exception:
+                pass
+        elif t == "error":
+            st["errors"] = int(st.get("errors") or 0) + 1
+            st["err_pending"] = True
+            e = part.get("error") or ev.get("error") or part.get("message") or "Error"
+            if isinstance(e, dict):
+                e = e.get("message") or e.get("name") or json.dumps(e)
+            msg = one_line(e, 200)
+            emit("error", "Error: " + msg, 240)
+            st["last_error"] = msg
+            st["status"] = "Error aaya — fix kar rahi hai…"
+        elif t == "reasoning":
+            st["status"] = "Soch rahi hai…"
+
+    st["events"] = events
+    st["texts"] = texts
+    st["answer"] = "\n\n".join(texts[-4:]).strip()[-2000:]
+
+    stderr = ""
+    try:
+        if os.path.isfile(err_path):
+            with open(err_path, "rb") as f:
+                f.seek(0, 2)
+                sz = f.tell()
+                f.seek(max(0, sz - 4096))
+                raw = f.read().decode("utf-8", "replace")
+            err_lines = [one_line(x, 200) for x in raw.splitlines() if x.strip()]
+            keys = ("error", "exception", "unexpected", "panic", "traceback", "fatal")
+            err_lines = [x for x in err_lines if any(k in x.lower() for k in keys)]
+            stderr = "\n".join(err_lines[-2:])
+    except Exception:
+        pass
+
+    try:
+        tmp = state_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(st, f, ensure_ascii=False)
+        os.replace(tmp, state_path)
+    except Exception:
+        pass
+
+    out = {
+        "exists": True,
+        "steps": st.get("steps", 0),
+        "tools": st.get("tools", 0),
+        "errors": st.get("errors", 0),
+        "tokens": st.get("tokens", 0),
+        "cost": st.get("cost", 0.0),
+        "session": st.get("session", ""),
+        "status": st.get("status", ""),
+        "file": st.get("file", ""),
+        "last_error": st.get("last_error", ""),
+        "answer": st.get("answer", ""),
+        "stderr": stderr,
+        "events": events[-40:],
+    }
+    js = json.dumps(out, ensure_ascii=False)
+    while len(js) > 8500 and len(out["events"]) > 1:
+        out["events"].pop(0)
+        js = json.dumps(out, ensure_ascii=False)
+    print(js)
+
+main()
+"""
 
     private const val EXTERNAL_APPS_HINT =
         "Termux me allow-external-apps on nahi hai. Termux me ye chalao: " +
@@ -133,6 +402,7 @@ object TermuxTool {
     private fun jobErrLog(id: Int): String = "$JOBS_DIR/$id.err.log"
     private fun jobPidFile(id: Int): String = "$JOBS_DIR/$id.pid"
     private fun jobExitFile(id: Int): String = "$JOBS_DIR/$id.exit"
+    private fun jobLiveState(id: Int): String = "$JOBS_DIR/$id.live.json"
 
     private fun wrapCommand(id: Int, command: String): String {
         val out = shq(jobOutLog(id))
@@ -764,14 +1034,20 @@ object TermuxTool {
             append(" PATH=").append(shq(TERMUX_BIN)).append(":\$PATH; ")
             append("if [ ! -x ").append(shq(OPENCODE_BIN)).append(" ]; then echo ").append(shq("opencode CLI nahi mila: " + OPENCODE_BIN)).append(" >&2; exit 10; fi; ")
             append("if [ ! -d ").append(shq(workdir)).append(" ]; then echo ").append(shq("workdir not found: " + workdir)).append(" >&2; exit 11; fi; ")
+            append("mkdir -p ").append(shq(TERMUX_HOME + "/.nova")).append("; cat > ").append(shq(OPENCODE_LIVE_SCRIPT)).append(" <<'NOVA_LIVE_PY_EOF'\n")
+            append(OPENCODE_LIVE_PY)
+            if (!OPENCODE_LIVE_PY.endsWith("\n")) append("\n")
+            append("NOVA_LIVE_PY_EOF\n")
             append("cd ").append(shq(workdir)).append(" && exec ").append(shq(OPENCODE_BIN))
             append(" run --auto --format json -m ").append(shq(model))
             if (sessionId.isNotEmpty()) append(" -s ").append(shq(sessionId))
-            append(" ").append(shq(task))
+            append(" -- ").append(shq(task))
         }
         val label = "OpenCode: " + task.replace(Regex("\\s+"), " ").take(70)
         val (job, err) = start(app, "opencode", label, command, workdir, "opencode run -m $model")
         if (job == null) return err ?: fail("OpenCode start nahi ho saka")
+        OpenCodeLive.start(job.id, task, model, workdir)
+        startOpenCodeLivePoller(app, job)
         val finished = await(job, OPENCODE_WAIT_MS)
         if (finished != null) return finished
         return JSONObject()
@@ -786,6 +1062,77 @@ object TermuxTool {
                     "termux_job action=status job_id=${job.id} wait_seconds=60 se poll karo; opencode long coding tasks me 10-20 min le sakta hai. " +
                     "Finish hone par real output aur session_id milega; us session_id se follow-up kar sakte ho."
             )
+    }
+
+    private fun startOpenCodeLivePoller(ctx: Context, job: Job) {
+        val app = ctx.applicationContext
+        Thread({
+            var lastSnap: OpenCodeLiveCore.Snapshot? = null
+            try {
+                while (true) {
+                    val finished = job.latch.count == 0L
+                    val snap = pollOpenCodeLive(app, job)
+                    if (snap != null) {
+                        lastSnap = snap
+                        OpenCodeLive.ingest(job.id, snap)
+                    }
+                    if (finished) break
+                    if (!OpenCodeLive.isCurrent(job.id)) break
+                    Thread.sleep(OPENCODE_POLL_MS)
+                }
+            } catch (_: InterruptedException) {
+            } catch (_: Throwable) {
+            }
+            finishOpenCodeLive(job, lastSnap)
+        }, "OpenCodeLive-${job.id}").start()
+    }
+
+    private fun pollOpenCodeLive(ctx: Context, job: Job): OpenCodeLiveCore.Snapshot? {
+        val command = buildString {
+            append("export HOME=").append(shq(TERMUX_HOME))
+            append(" PREFIX=").append(shq(TERMUX_PREFIX))
+            append(" TMPDIR=").append(shq(TERMUX_PREFIX + "/tmp"))
+            append(" PATH=").append(shq(TERMUX_BIN)).append(":\$PATH; ")
+            append("if [ ! -f ").append(shq(OPENCODE_LIVE_SCRIPT)).append(" ]; then exit 0; fi; ")
+            append("python3 ").append(shq(OPENCODE_LIVE_SCRIPT))
+            append(" ").append(shq(jobOutLog(job.id)))
+            append(" ").append(shq(jobErrLog(job.id)))
+            append(" ").append(shq(jobLiveState(job.id)))
+        }
+        val res = execQuick(ctx, command, 15_000L) ?: return null
+        if (!res.optBoolean("ok", false)) return null
+        return OpenCodeLiveCore.parseSnapshot(res.optString("stdout", ""))
+    }
+
+    private fun finishOpenCodeLive(job: Job, lastSnap: OpenCodeLiveCore.Snapshot?) {
+        val parsed = job.parsed
+        val stopped = job.stopped || parsed?.optBoolean("stopped", false) == true
+        val ok = parsed?.optBoolean("ok", false) == true && !stopped
+        val session = parsed?.optString("session_id", "").orEmpty().ifBlank {
+            lastSnap?.sessionId.orEmpty()
+        }
+        val error = if (stopped) "" else parsed?.optString("error", "").orEmpty()
+        val result = parsed?.optString("result", "").orEmpty()
+        val answer = OpenCodeLiveCore.answerFromResult(result).ifBlank {
+            lastSnap?.answer.orEmpty()
+        }
+        val snap = lastSnap ?: OpenCodeLiveCore.Snapshot(
+            steps = parsed?.optInt("steps", 0) ?: 0,
+            tools = parsed?.optInt("tool_events", 0) ?: 0,
+            errors = 0,
+            tokens = parsed?.optLong("tokens", 0L) ?: 0L,
+            costUsd = parsed?.optDouble("cost_usd", 0.0) ?: 0.0
+        )
+        OpenCodeLive.finish(
+            jobId = job.id,
+            ok = ok,
+            stopped = stopped,
+            result = result,
+            error = error,
+            sessionId = session,
+            snap = snap,
+            answer = answer
+        )
     }
 
     private fun execQuick(ctx: Context, command: String, timeoutMs: Long = QUICK_WAIT_MS): JSONObject? {

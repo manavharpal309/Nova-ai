@@ -8,10 +8,15 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Typeface
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -70,12 +75,35 @@ class HomePage(
     private lateinit var energyValue: TextView
     private lateinit var energyPill: LinearLayout
     private lateinit var rootScroll: ScrollView
+    private lateinit var liveCard: LinearLayout
+    private lateinit var liveDot: TextView
+    private lateinit var liveTitle: TextView
+    private lateinit var liveBadge: TextView
+    private lateinit var liveElapsed: TextView
+    private lateinit var liveClose: TextView
+    private lateinit var liveTask: TextView
+    private lateinit var liveStatusView: TextView
+    private lateinit var liveMeta: TextView
+    private lateinit var liveFeed: LinearLayout
+    private lateinit var liveAnswer: TextView
+    private lateinit var liveHint: TextView
+    private var liveExpanded = false
+    private var liveRenderedJob = 0
+    private var liveRenderedVersion = -1L
+    private var liveRenderedExpanded = false
     private var weatherBusy = false
     private var sceneView: FrameLayout? = null
     private var sceneBaseHeight = 0
     private var fixedContentHeight = 0
     private var pageActive = true
     private var scrolledAway = false
+
+    private val liveTick = object : Runnable {
+        override fun run() {
+            renderLive()
+            main.postDelayed(this, 700L)
+        }
+    }
 
     fun view(): View {
         rootScroll = ScrollView(activity).apply {
@@ -87,6 +115,16 @@ class HomePage(
             clipToPadding = false
             isVerticalScrollBarEnabled = false
         }
+        rootScroll.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                main.removeCallbacks(liveTick)
+                main.post(liveTick)
+            }
+
+            override fun onViewDetachedFromWindow(v: View) {
+                main.removeCallbacks(liveTick)
+            }
+        })
         sceneBaseHeight = dp(356)
         val content = object : LinearLayout(activity) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -297,6 +335,9 @@ class HomePage(
         quickRow.addView(quickPill("study", "Padhai", Color.parseColor("#A5C4FF")) { onQuick("study") }, pillParams(dp(4), dp(4)))
         quickRow.addView(quickPill("sketch", "Journal", Glass.PINK) { onQuick("sketch") }, pillParams(dp(4), 0))
         content.addView(quickRow)
+
+        buildLiveCard()
+        content.addView(liveCard)
 
         // ---------- info cards ----------
         val infoRow = LinearLayout(activity).apply {
@@ -529,6 +570,296 @@ class HomePage(
         }
     }
 
+    private fun buildLiveCard() {
+        val glass = Glass.active()
+        liveCard = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(dp(13), dp(11), dp(13), dp(10))
+            background = NovaUi.ripple(
+                activity,
+                if (glass) Glass.card(activity, ripple = false)
+                else NovaUi.rounded(activity, NovaUi.card, 22f, Clay.withAlpha(NovaUi.blue, 34), 1f)
+            )
+            elevation = dp(if (glass) 5 else 3).toFloat()
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) }
+            setOnClickListener {
+                liveExpanded = !liveExpanded
+                renderLive()
+            }
+        }
+        val header = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        liveDot = TextView(activity).apply {
+            text = "●"
+            textSize = 10f
+            includeFontPadding = false
+            setPadding(0, 0, dp(5), 0)
+        }
+        header.addView(liveDot)
+        liveTitle = TextView(activity).apply {
+            text = "OPENCODE LIVE"
+            textSize = 11.5f
+            typeface = NovaUi.inter(activity, 700)
+            letterSpacing = 0.1f
+            includeFontPadding = false
+        }
+        header.addView(liveTitle)
+        liveBadge = TextView(activity).apply {
+            text = "LIVE"
+            textSize = 9.5f
+            typeface = NovaUi.inter(activity, 700)
+            letterSpacing = 0.08f
+            includeFontPadding = false
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+        }
+        header.addView(liveBadge)
+        header.addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
+        liveElapsed = TextView(activity).apply {
+            setTextColor(NovaUi.subtext)
+            textSize = 11f
+            typeface = NovaUi.inter(activity, 600)
+            includeFontPadding = false
+        }
+        header.addView(liveElapsed)
+        liveClose = TextView(activity).apply {
+            text = "✕"
+            setTextColor(NovaUi.subtext)
+            textSize = 14f
+            typeface = NovaUi.inter(activity, 600)
+            includeFontPadding = false
+            setPadding(dp(10), 0, dp(2), 0)
+            visibility = View.GONE
+            setOnClickListener {
+                liveExpanded = false
+                OpenCodeLive.dismiss()
+                renderLive()
+            }
+        }
+        header.addView(liveClose)
+        liveCard.addView(header)
+
+        liveTask = TextView(activity).apply {
+            setTextColor(NovaUi.subtext)
+            textSize = 12f
+            typeface = NovaUi.inter(activity, 500)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            includeFontPadding = false
+            setPadding(0, dp(4), 0, 0)
+        }
+        liveCard.addView(liveTask)
+
+        liveStatusView = TextView(activity).apply {
+            setTextColor(NovaUi.text)
+            textSize = 14f
+            typeface = NovaUi.inter(activity, 700)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            includeFontPadding = false
+            setLineSpacing(dp(1).toFloat(), 1f)
+            setPadding(0, dp(4), 0, 0)
+        }
+        liveCard.addView(liveStatusView)
+
+        liveMeta = TextView(activity).apply {
+            setTextColor(NovaUi.subtext)
+            textSize = 10.5f
+            typeface = NovaUi.inter(activity, 500)
+            includeFontPadding = false
+            setPadding(0, dp(3), 0, 0)
+        }
+        liveCard.addView(liveMeta)
+
+        liveFeed = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, 0)
+        }
+        liveCard.addView(liveFeed)
+
+        liveAnswer = TextView(activity).apply {
+            textSize = 12.5f
+            typeface = NovaUi.inter(activity, 500)
+            visibility = View.GONE
+            setLineSpacing(dp(2).toFloat(), 1f)
+            setPadding(dp(9), dp(7), dp(9), dp(8))
+            background = NovaUi.rounded(activity, Clay.withAlpha(NovaUi.blue, 20), 10f)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(5) }
+        }
+        liveCard.addView(liveAnswer)
+
+        liveHint = TextView(activity).apply {
+            setTextColor(NovaUi.subtext)
+            textSize = 10f
+            typeface = NovaUi.inter(activity, 500)
+            gravity = Gravity.END
+            includeFontPadding = false
+            visibility = View.GONE
+            setPadding(0, dp(5), 0, 0)
+        }
+        liveCard.addView(liveHint)
+        renderLive()
+    }
+
+    private fun renderLive() {
+        if (!::liveCard.isInitialized) return
+        val st = OpenCodeLive.state()
+        if (st == null) {
+            if (liveCard.visibility != View.GONE) {
+                liveCard.visibility = View.GONE
+                liveRenderedJob = 0
+                liveRenderedVersion = -1L
+            }
+            return
+        }
+        if (st.jobId != liveRenderedJob || st.version != liveRenderedVersion || liveRenderedExpanded != liveExpanded) {
+            buildLiveContent(st)
+            liveRenderedJob = st.jobId
+            liveRenderedVersion = st.version
+            liveRenderedExpanded = liveExpanded
+        }
+        val now = System.currentTimeMillis()
+        val end = if (st.active) now else st.finishedAt.coerceAtLeast(st.startedAt)
+        liveElapsed.text = OpenCodeLiveCore.elapsedText((end - st.startedAt).coerceAtLeast(0L))
+        if (st.active) {
+            liveDot.alpha = if ((now / 400L) % 2L == 0L) 1f else 0.35f
+        } else {
+            liveDot.alpha = 1f
+        }
+    }
+
+    private fun buildLiveContent(st: OpenCodeLive.State) {
+        liveCard.visibility = View.VISIBLE
+        val glass = Glass.active()
+        val badge = OpenCodeLiveCore.badgeLabel(st.active, st.ok, st.stopped)
+        val badgeColor = when {
+            st.active -> if (glass) Glass.CYAN else NovaUi.accent
+            st.stopped -> Color.parseColor("#F59E0B")
+            st.ok == true -> Color.parseColor("#10B981")
+            else -> NovaUi.danger
+        }
+        liveDot.setTextColor(badgeColor)
+        liveBadge.text = badge
+        liveBadge.setTextColor(badgeColor)
+        liveTitle.setTextColor(if (glass) Glass.CYAN else NovaUi.blue)
+        liveClose.visibility = if (st.active) View.GONE else View.VISIBLE
+
+        val taskText = st.task.trim()
+        liveTask.text = taskText
+        liveTask.visibility = if (taskText.isEmpty()) View.GONE else View.VISIBLE
+
+        val status = st.status.ifBlank { if (st.active) "Chal raha hai…" else "" }
+        liveStatusView.text = status
+        val tone = OpenCodeLiveCore.statusTone(status)
+        liveStatusView.setTextColor(
+            when (tone) {
+                "error" -> NovaUi.danger
+                "done" -> Color.parseColor("#10B981")
+                "warn" -> Color.parseColor("#F59E0B")
+                else -> if (glass) Glass.CYAN else NovaUi.accent
+            }
+        )
+
+        val meta = OpenCodeLiveCore.metaText(st.steps, st.tools, st.errors, st.tokens, st.costUsd)
+        liveMeta.text = meta
+        liveMeta.visibility = if (meta.isEmpty()) View.GONE else View.VISIBLE
+
+        liveFeed.removeAllViews()
+        val all = st.lines
+        val maxShown = if (liveExpanded) 28 else 5
+        val shown = all.takeLast(maxShown)
+        for (ln in shown) liveFeed.addView(liveFeedRow(ln))
+        liveFeed.visibility = if (shown.isEmpty()) View.GONE else View.VISIBLE
+
+        val showFooter = !st.active && (
+            (st.ok == true && st.answer.isNotBlank()) ||
+                (st.ok != true && !st.stopped && st.lastError.isNotBlank())
+            )
+        if (showFooter) {
+            val footer = if (st.ok == true) st.answer else st.lastError
+            val clean = footer.trim().take(1200)
+            liveAnswer.visibility = View.VISIBLE
+            liveAnswer.text = if (liveExpanded) clean else clipLines(clean, if (st.ok == true) 4 else 3)
+            liveAnswer.setTextColor(if (st.ok == true) NovaUi.text else NovaUi.danger)
+        } else {
+            liveAnswer.visibility = View.GONE
+        }
+
+        val more = all.size > maxShown || showFooter
+        liveHint.visibility = if (more || liveExpanded) View.VISIBLE else View.GONE
+        liveHint.text = if (liveExpanded) "Tap: chhupao" else "Tap: pura log"
+    }
+
+    private fun liveFeedRow(line: OpenCodeLive.Line): TextView {
+        val coding = line.kind == "code"
+        val color = when (line.kind) {
+            "error", "fail" -> NovaUi.danger
+            "fixed", "done" -> Color.parseColor("#10B981")
+            "edit", "write" -> NovaUi.accent
+            "stop" -> Color.parseColor("#F59E0B")
+            "cmd", "text" -> NovaUi.text
+            else -> NovaUi.subtext
+        }
+        return TextView(activity).apply {
+            if (coding) {
+                text = colorizeDiff(line.text)
+                typeface = Typeface.MONOSPACE
+                textSize = 10.5f
+                setPadding(dp(8), dp(5), dp(8), dp(5))
+                background = NovaUi.rounded(
+                    activity,
+                    Clay.withAlpha(Color.BLACK, if (Glass.active()) 46 else 14),
+                    10f
+                )
+            } else {
+                text = line.text
+                setTextColor(color)
+                textSize = 12f
+                setPadding(0, dp(2), 0, dp(2))
+                maxLines = 4
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            setLineSpacing(dp(1).toFloat(), 1f)
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(2) }
+        }
+    }
+
+    private fun colorizeDiff(text: String): CharSequence {
+        val sb = SpannableStringBuilder()
+        val lines = text.split("\n")
+        for ((i, ln) in lines.withIndex()) {
+            val start = sb.length
+            sb.append(ln)
+            val color = when {
+                ln.startsWith("+") -> Color.parseColor("#34D399")
+                ln.startsWith("-") -> Color.parseColor("#F87171")
+                ln.startsWith("@@") -> NovaUi.accent
+                else -> NovaUi.subtext
+            }
+            sb.setSpan(ForegroundColorSpan(color), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (i < lines.size - 1) sb.append("\n")
+        }
+        return sb
+    }
+
+    private fun clipLines(text: String, maxLines: Int): String {
+        val lines = text.trim().lines()
+        if (lines.size <= maxLines) return text.trim()
+        return lines.take(maxLines).joinToString("\n") + "\n…"
+    }
+
     private fun infoParams(left: Int, right: Int): LinearLayout.LayoutParams =
         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
             leftMargin = left
@@ -613,6 +944,7 @@ class HomePage(
         energyValue.text = "$pct%"
         applyWeatherFromCache()
         fetchWeather(false)
+        renderLive()
     }
 
     fun syncMood() {
