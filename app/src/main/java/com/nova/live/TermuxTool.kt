@@ -51,7 +51,7 @@ object TermuxTool {
     private const val BUILD_SCRIPT = TERMUX_HOME + "/nova/build-apk.sh"
     private const val OPENCODE_BIN = TERMUX_BIN + "/opencode"
     private const val OPENCODE_LIVE_SCRIPT = TERMUX_HOME + "/.nova/opencode_live.py"
-    private const val OPENCODE_POLL_MS = 2200L
+    private const val OPENCODE_POLL_MS = 1200L
     private const val JOBS_DIR = TERMUX_HOME + "/.nova/jobs"
     private const val SETSID_BIN = TERMUX_BIN + "/setsid"
     private const val TAIL_BIN = TERMUX_BIN + "/tail"

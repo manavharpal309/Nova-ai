@@ -1277,7 +1277,7 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
         box.addView(sectionLabel("OPENCODE CODING AGENT"))
         val opencode = card(0)
         opencode.addView(textTitle("OpenCode model"))
-        opencode.addView(textDesc("Free opencode model. Nova chat me bolo \"OpenCode se ye kaam karo\" to yahi model use hoga."))
+        opencode.addView(textDesc("Free opencode model chuno — tap karte hi save ho jata hai. Nova chat me bolo \"OpenCode se ye kaam karo\" to yahi model use hoga."))
         val modelField = EditText(activity).apply {
             hint = Prefs.DEFAULT_OPENCODE_MODEL
             setText(Prefs.opencodeModel(activity))
@@ -1294,6 +1294,21 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(8) }
         }
+        opencode.addView(textDesc("FREE MODELS — tap = instant save").apply {
+            setPadding(0, dp(10), 0, 0)
+        })
+        opencode.addView(selectableChips(
+            Prefs.OPENCODE_FREE_MODELS.map { it to it.removePrefix("opencode/").removeSuffix("-free") },
+            selectedId = { Prefs.opencodeModel(activity) },
+            onSelect = { id ->
+                Prefs.get(activity).edit().putString(Prefs.KEY_OPENCODE_MODEL, id).apply()
+                modelField.setText(id)
+                host.settingsToast("Model set: " + id.removePrefix("opencode/"))
+            }
+        ))
+        opencode.addView(textDesc("CUSTOM MODEL").apply {
+            setPadding(0, dp(10), 0, 0)
+        })
         opencode.addView(modelField)
         opencode.addView(NovaUi.primaryButton(activity, "Save model", {
             val value = modelField.text.toString().trim().ifEmpty { Prefs.DEFAULT_OPENCODE_MODEL }
@@ -1306,7 +1321,7 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
                 dp(44)
             ).apply { topMargin = dp(10) }
         })
-        opencode.addView(textDesc("Free models: opencode/deepseek-v4.1-flash-free (default), opencode/flint-v1.1-free, opencode/hy4-flash-free, opencode/iceman-free.").apply {
+        opencode.addView(textDesc("All " + Prefs.OPENCODE_FREE_MODELS.size + " free models: " + Prefs.OPENCODE_FREE_MODELS.joinToString(", ") { it.removePrefix("opencode/") } + ". Zero cost, no paid plan.").apply {
             setPadding(0, dp(8), 0, 0)
         })
         box.addView(opencode)

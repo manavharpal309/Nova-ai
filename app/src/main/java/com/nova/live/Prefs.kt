@@ -58,6 +58,18 @@ object Prefs {
     const val KEY_ULTRON_PILOT_ALLOWLIST = "ultron_pilot_allowlist"
     const val KEY_OPENCODE_MODEL = "opencode_model"
     const val DEFAULT_OPENCODE_MODEL = "opencode/deepseek-v4.1-flash-free"
+    val OPENCODE_FREE_MODELS = listOf(
+        "opencode/deepseek-v4.1-flash-free",
+        "opencode/flint-v1.1-free",
+        "opencode/hy4-flash-free",
+        "opencode/iceman-free",
+        "opencode/mimo-v2.6-flash-free",
+        "opencode/muse-ember-1.1-free",
+        "opencode/nemotron-3.5-lightning-free",
+        "opencode/nemotron-3.5-super-vl-free",
+        "opencode/crux-alpha-free",
+        "opencode/big-pickle"
+    )
     const val KEY_AVATAR_OUTFIT = "avatar_outfit"
     const val KEY_AVATAR_HAIR = "avatar_hair"
     const val KEY_AVATAR_EYES = "avatar_eyes"

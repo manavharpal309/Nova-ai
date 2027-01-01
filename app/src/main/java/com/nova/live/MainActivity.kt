@@ -4153,7 +4153,7 @@ class MainActivity : Activity() {
         }
         agentCard.addView(opencodeModelInput)
         agentCard.addView(TextView(this).apply {
-            text = "Free opencode models: opencode/deepseek-v4.1-flash-free (default), opencode/flint-v1.1-free, opencode/hy4-flash-free, opencode/iceman-free. Zero cost, no paid plan."
+            text = "Free opencode models: " + Prefs.OPENCODE_FREE_MODELS.joinToString(", ") + ". Zero cost, no paid plan."
             setTextColor(Clean.SUBTEXT)
             textSize = 12f
             setPadding(0, dp(4), 0, dp(4))

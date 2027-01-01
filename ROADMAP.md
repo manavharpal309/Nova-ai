@@ -3,7 +3,7 @@
 Goal: Nova ko reliable personal AI companion + phone agent banane ke liye step-by-step ProMax.
 Constraint: sirf phone (3.7GB RAM, 8 core, ~7.3GB free storage, no PC, no root).
 Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par install + test, phir OTA sync.
-Current: **v2.74 (versionCode 175)** — OpenCode Live Home Panel: Home page par live "OPENCODE LIVE" card jo opencode task ke live code/diff, commands, errors/fix aur final answer/error text mein dikhata hai (tap se pura log, ✕ se dismiss). TermuxTool opencode job ab python3 log poller se har ~2s live snapshot leta hai, aur task arg `--` ke baad bhejta hai (dash wale prompts ka CLI parse bug fix).
+Current: **v2.75 (versionCode 176)** — All OpenCode free models in Nova Settings (Agent & Termux → OpenCode model): 10 free models selectable chips (tap = instant save) + custom model field; OpenCode Live poll faster (2.2s → 1.2s).
 
 ## Shipped (2.37 → 2.71)
 - 2.38: compact tool guide + smart tool loading (speed fix)
@@ -35,6 +35,7 @@ Current: **v2.74 (versionCode 175)** — OpenCode Live Home Panel: Home page par
 - 2.71: Ultron Pilot 2.0 + Vision Pilot — Ask/Auto/Observe policy modes, per-app allowlist with wildcard, 200-entry on-device audit log, plan/run (max 20 steps, continue_on_error, verify), new actions (long_press, drag, key, scroll_find, wait, launch, deep_link, clipboard_get/set, screenshot/screen_off), Gemini screen grounding (vision_read, vision_tap with VisionCore coordinate parsing), masked typed/clipboard text in audit, and instant panic stop ("Ultron stop/ruko")
 - 2.73: Ultron Wake Word + HUD 2.0 — "Ultron jago"/"Ultron" local wake phrase (Vosk, Hinglish + Devanagari variants, works with any custom wake word, trailing command becomes session query, auto-switches to Ultron persona + live voice loop; "Nova"/custom wake still works as before) + Ultron HUD overlay from the ULTRON badge (Overdrive mission timeline with live steps/progress bar/plan/notes, PAUSE/RESUME/ABORT controls, auto-refresh while a mission is running, and Ultron-tagged chat history with FULL HISTORY link; global History page marks ULTRON turns)
 - 2.74: OpenCode Live Home Panel — HomePage par live OPENCODE LIVE card (status, live code/diff, commands, error + fix detection, step/tool/token meta, elapsed, final answer/error; tap to expand, ✕ to dismiss) + TermuxTool python3 live log poller + `--` task arg fix
+- 2.75: OpenCode free models in Settings — Settings → Agent & Termux → OpenCode model me saare 10 free models (deepseek-v4.1-flash-free default, flint-v1.1-free, hy4-flash-free, iceman-free, mimo-v2.6-flash-free, muse-ember-1.1-free, nemotron-3.5-lightning-free, nemotron-3.5-super-vl-free, crux-alpha-free, big-pickle) selectable chips (tap = instant save) + custom model field; OpenCode Live poll 2.2s → 1.2s
 
 ## Phase 0 — Base mazboot (abhi)
 - [x] Nova 2.59 install + verify; purane APK delete (sirf latest APK rakha, ~400MB free)
