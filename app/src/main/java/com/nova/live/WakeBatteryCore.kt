@@ -3,8 +3,8 @@ package com.nova.live
 import kotlin.math.sqrt
 
 object WakeBatteryCore {
-    const val THRESHOLD = 0.012f
-    const val HOLD_MS = 900L
+    const val THRESHOLD = 0.007f
+    const val HOLD_MS = 1100L
 
     data class State(val openUntil: Long = 0L, val resetSent: Boolean = true)
 

@@ -12,12 +12,13 @@ import java.util.zip.ZipInputStream
 
 object WakeModelStore {
 
-    private const val MODEL_NAME = "vosk-model-small-en-in-0.4"
+    private const val MODEL_NAME = "vosk-model-small-en-us-0.15"
     private const val MODEL_URL =
-        "https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip"
+        "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
     private const val MARKER_MODEL = "am/final.mdl"
     private const val MARKER_CONF = "conf/model.conf"
-    private const val MIN_ZIP_BYTES = 5_000_000L
+    private const val MIN_ZIP_BYTES = 20_000_000L
+    private val LEGACY_MODELS = listOf("vosk-model-small-en-in-0.4")
 
     private val busy = AtomicBoolean(false)
     private val main = Handler(Looper.getMainLooper())
@@ -38,6 +39,8 @@ object WakeModelStore {
         onError: (String) -> Unit
     ) {
         if (isReady(context)) {
+            val app = context.applicationContext
+            Thread({ cleanupLegacy(app) }, "NovaWakeModelCleanup").start()
             main.post { onReady() }
             return
         }
@@ -49,6 +52,7 @@ object WakeModelStore {
         Thread({
             var err: String? = null
             try {
+                cleanupLegacy(app)
                 downloadAndExtract(app) { pct ->
                     main.post { onProgress(pct) }
                 }
@@ -66,6 +70,16 @@ object WakeModelStore {
                 }
             }
         }, "NovaWakeModel").start()
+    }
+
+    private fun cleanupLegacy(context: Context) {
+        for (name in LEGACY_MODELS) {
+            try {
+                val dir = File(context.filesDir, name)
+                if (dir.exists()) dir.deleteRecursively()
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     private fun downloadAndExtract(context: Context, progress: (Int) -> Unit) {

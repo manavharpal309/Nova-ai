@@ -3763,7 +3763,7 @@ class MainActivity : Activity() {
 
         val wakeCard = addSection(
             "WAKE WORD",
-            "Bina touch kiye bol kar start karo. 'Nova' ki jagah apna wake word bhi rakh sakte ho. Wake word ab phone par hi local model se sunta hai — pehli baar ~36 MB model download hoga, phir bina internet ke aur bina mic on/off flicker ke chalta rahega."
+            "Bina touch kiye bol kar start karo. 'Hey Nova' ya 'Hey Ultron' bolo, ya apna wake word rakh sakte ho. Wake word ab phone par hi local model se sunta hai — pehli baar ~41 MB model download hoga, phir bina internet ke aur bina mic on/off flicker ke chalta rahega."
         )
         val wakeSwitch = Switch(this).apply {
             isChecked = Prefs.wakeEnabled(this@MainActivity)

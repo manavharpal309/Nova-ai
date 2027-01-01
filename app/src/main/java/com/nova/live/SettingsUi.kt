@@ -1313,7 +1313,7 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
 
         val wake = card(12)
         wake.addView(textTitle("Custom Wake Word"))
-        wake.addView(textDesc("Nova ko kis naam se bulaoge usi par jag jayegi. Default \"Nova\". Wake word ab phone par hi local offline model se chalta hai — pehli baar ~36 MB model download hoga, uske baad bina internet ke aur bina mic on/off flicker ke sunta rahega."))
+        wake.addView(textDesc("Nova ko kis naam se bulaoge usi par jag jayegi. Default \"Nova\". \"Hey Nova\" aur \"Hey Ultron\" dono bol sakte ho. Wake word ab phone par hi local offline model se chalta hai — pehli baar ~41 MB model download hoga, uske baad bina internet ke aur bina mic on/off flicker ke sunta rahega."))
         val wakeField = plainField("Wake word, e.g. Nova ya Jadoo", Prefs.wakeWord(activity))
         wake.addView(wakeField)
         wake.addView(textTitle("Wake Sensitivity").apply { setPadding(0, dp(12), 0, 0) })
@@ -1329,6 +1329,12 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
             Prefs.KEY_WAKE_BATTERY_SAVER,
             true
         ) { if (NovaWakeService.running) NovaWakeService.restart(activity) })
+        wake.addView(toggle(
+            "Corner orb indicator",
+            "Display ke corner me chhota orb dikhega. \"Hey Nova\" bolne par violet aur \"Hey Ultron\" bolne par crimson glow karke activate hoga. Display over other apps permission chahiye.",
+            Prefs.KEY_WAKE_ORB,
+            true
+        ) { NovaWakeService.refreshOrb(activity) })
         wake.addView(saveButton("Wake word save karo") {
             val word = wakeField.text.toString().trim().ifEmpty { "Nova" }.take(30)
             Prefs.get(activity).edit()

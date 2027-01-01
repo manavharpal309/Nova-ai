@@ -16,6 +16,13 @@ class WakeBatteryCoreTest {
     }
 
     @Test
+    fun softSpeechStillFeeds() {
+        val d = WakeBatteryCore.decide(0.009f, 200L, WakeBatteryCore.State())
+        assertTrue(d.feed)
+        assertFalse(d.reset)
+    }
+
+    @Test
     fun speechFeedsAndHoldsTail() {
         val opened = WakeBatteryCore.decide(0.05f, 1000L, WakeBatteryCore.State())
         assertTrue(opened.feed)

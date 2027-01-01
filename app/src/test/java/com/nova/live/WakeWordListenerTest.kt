@@ -116,6 +116,37 @@ class WakeWordListenerTest {
     }
 
     @Test
+    fun detectsHeyNovaAndHeyUltronLocalModelVariants() {
+        val nova = WakeWordListener.matchWakeHit("hey nova open youtube")
+        assertNotNull(nova)
+        assertFalse(nova!!.ultron)
+        assertEquals("open youtube", nova.query)
+
+        val plain = WakeWordListener.matchWakeHit("hey nova")
+        assertNotNull(plain)
+        assertFalse(plain!!.ultron)
+        assertEquals("", plain.query)
+
+        val ultra = WakeWordListener.matchWakeHit("hey ultra weather batao")
+        assertNotNull(ultra)
+        assertTrue(ultra!!.ultron)
+        assertEquals("weather batao", ultra.query)
+
+        val summon = WakeWordListener.matchWakeHit("ultra jago")
+        assertNotNull(summon)
+        assertTrue(summon!!.ultron)
+        assertEquals("", summon.query)
+
+        val pair = WakeWordListener.matchWakeHit("hey ultra tron screenshot lo")
+        assertNotNull(pair)
+        assertTrue(pair!!.ultron)
+        assertEquals("screenshot lo", pair.query)
+
+        assertNull(WakeWordListener.matchWakeHit("ultra fast phone"))
+        assertNull(WakeWordListener.matchWakeHit("hello there"))
+    }
+
+    @Test
     fun languageCandidatesPreferResolvedLanguage() {
         assertEquals(
             listOf("", "en-US", "en-IN"),

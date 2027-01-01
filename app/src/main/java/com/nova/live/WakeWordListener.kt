@@ -50,6 +50,16 @@ class WakeWordListener(
         private val ULTRON_PAIR_FIRST = setOf("ultra", "all", "ul", "ool", "ull")
         private val ULTRON_PAIR_SECOND = setOf("tron", "trone", "tronn", "tran")
         private val ULTRON_DEVANAGARI = Regex("अल्ट्रॉन|अल्ट्रोन|अल्ट्रान|उल्ट्रॉन|अल्ट्रन|अल्ट्रोन्")
+        private val ULTRON_FUZZY_TOKENS = setOf("ultra", "ultrah", "altra", "ultara")
+        private val ULTRON_CONTEXT_BEFORE = setOf(
+            "hey", "hay", "he", "hi", "ok", "okay", "oh", "suno", "are", "please",
+            "wake", "jago", "jaago", "uth", "utho", "abhi", "aur", "to"
+        )
+        private val ULTRON_CONTEXT_AFTER = setOf(
+            "jago", "jaago", "jagao", "jaagao", "uth", "utho", "aaja", "aao", "mode", "wake",
+            "up", "on", "one", "activate", "start", "chalu", "karo", "kar", "bulao", "ko",
+            "please", "suno"
+        )
         private val SUMMON_FILLERS = setOf(
             "jago", "jaago", "jagao", "jaagao", "jaga", "jag", "uth", "utho",
             "uthao", "uttho", "aao", "aaja", "aajao", "aa", "jao", "bulao",
@@ -99,6 +109,13 @@ class WakeWordListener(
                     val next = tokens[i + 1].value
                     if (next in ULTRON_PAIR_SECOND) {
                         return stripSummonFillers(text, tokens[i + 1].range.last)
+                    }
+                }
+                if (sensitivity >= 1 && token in ULTRON_FUZZY_TOKENS) {
+                    val prev = if (i > 0) tokens[i - 1].value else ""
+                    val next = if (i + 1 < tokens.size) tokens[i + 1].value else ""
+                    if (prev in ULTRON_CONTEXT_BEFORE || next in ULTRON_CONTEXT_AFTER) {
+                        return stripSummonFillers(text, tokens[i].range.last)
                     }
                 }
             }
