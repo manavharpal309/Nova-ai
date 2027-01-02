@@ -3,7 +3,7 @@
 Goal: Nova ko reliable personal AI companion + phone agent banane ke liye step-by-step ProMax.
 Constraint: sirf phone (3.7GB RAM, 8 core, ~7.3GB free storage, no PC, no root).
 Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par install + test, phir OTA sync.
-Current: **v2.79 (versionCode 180)** — Edge RGB light: display ke charo taraf glow border — Nova app khulne par RGB breathing border, "Hey Nova" par violet aur "Hey Ultron" par crimson flash (sirf wake par, baaki time hidden); background overlay full-screen charo edge cover karta hai; Settings → Voice & Wake me toggle.
+Current: **v2.80 (versionCode 181)** — Wake word accuracy fix: Vosk grammar-restricted recognizer (wake phrases + common Hinglish/English command words + `[unk]`) so "Hey Nova" / "Hey Ultron" reliably match; grammar `[unk]` tokens clean, solo "Ultra" + "hey ultra" grammar outputs matched; trailing commands ke common words preserve hote hain.
 
 ## Shipped (2.37 → 2.71)
 - 2.38: compact tool guide + smart tool loading (speed fix)
@@ -40,6 +40,7 @@ Current: **v2.79 (versionCode 180)** — Edge RGB light: display ke charo taraf 
 - 2.77: Settings global search — Settings ke top par search bar (clear button + result count + empty state); saari categories aur ~120 settings items + legacy full settings searchable, Hinglish keywords (paisa, paani, dawai, ghar, kapde) ke saath; token match sabhi words par, exact title top par; section result tap → category, item result tap → sahi category me focus scroll + 2.2s highlight, legacy result → full settings dialog; layout/positions unchanged
 - 2.78: Wake word fix + corner orb — local Vosk model en-IN → en-US (hey/nova/ultra vocab, legacy model cleanup), "hey nova"/"hey ultron" matching (ultra + hey/jago/mode/on context, ultra+tron pair), softer speech threshold (0.007) + longer hold (1100ms) in battery saver; corner overlay orb (top-end, TYPE_APPLICATION_OVERLAY) breathing idle + violet (Nova) / crimson (Ultron) flash on wake, Settings → Voice & Wake toggle "Corner orb indicator" + overlay permission
 - 2.79: Edge RGB light — corner orb ki jagah poori display ke charo side RGB edge light: Nova app open hote hi charo taraf RGB breathing border (WakeEdgeView, root ke top par, touch transparent), "Hey Nova" bolne par violet aur "Hey Ultron" bolne par crimson flash (2.4s, phir wapas in-app RGB), background me wake par full-screen overlay (TYPE_APPLICATION_OVERLAY, fitInsetsTypes=0 + cutout short edges) sirf flash duration ke liye dikhta hai aur baaki time hidden; Settings → Voice & Wake toggle "Edge RGB light"
+- 2.80: Wake word accuracy fix — Vosk model en-US "hey nova"/"ultra" ko galat sunta tha (e.g. "he nor were", "hey i'll drawn"); ab Recognizer grammar-restricted hai (WakeGrammarCore: nova/ultra wake phrases + common Hinglish/English command words + `[unk]`), `[unk]` tokens strip, solo "ultra"/"hey ultra" aur grammar output match; trailing command ke common words query me preserve hote hain; fallback unconstrained agar grammar load fail ho
 
 ## Phase 0 — Base mazboot (abhi)
 - [x] Nova 2.59 install + verify; purane APK delete (sirf latest APK rakha, ~400MB free)

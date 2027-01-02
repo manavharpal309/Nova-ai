@@ -58,7 +58,11 @@ class WakeWordListener(
         private val ULTRON_CONTEXT_AFTER = setOf(
             "jago", "jaago", "jagao", "jaagao", "uth", "utho", "aaja", "aao", "mode", "wake",
             "up", "on", "one", "activate", "start", "chalu", "karo", "kar", "bulao", "ko",
-            "please", "suno"
+            "please", "suno", "open", "kholo", "play", "chalao", "call", "message", "send",
+            "bhejo", "weather", "mausam", "time", "samay", "battery", "volume", "brightness",
+            "screenshot", "photo", "camera", "music", "song", "gaana", "news", "search", "set",
+            "remind", "what", "who", "when", "where", "how", "kya", "kitna", "batao", "show",
+            "dikhao", "alarm", "timer", "whatsapp", "youtube", "google"
         )
         private val SUMMON_FILLERS = setOf(
             "jago", "jaago", "jagao", "jaagao", "jaga", "jag", "uth", "utho",
@@ -73,11 +77,17 @@ class WakeWordListener(
 
         data class WakeHit(val query: String, val ultron: Boolean)
 
+        private fun normalizeUnknowns(text: String): String =
+            text.replace("[unk]", " ", ignoreCase = true)
+                .replace(Regex("\\s+"), " ")
+                .trim()
+
         fun matchWake(text: String, wakeWord: String = "nova", sensitivity: Int = 1): String? {
             val target = wakeWord.trim().lowercase(Locale.ROOT).ifEmpty { "nova" }
             val level = sensitivity.coerceIn(0, 2)
-            if (target == "nova") return matchNova(text, level)
-            return matchCustom(text, target, level)
+            val clean = normalizeUnknowns(text)
+            if (target == "nova") return matchNova(clean, level)
+            return matchCustom(clean, target, level)
         }
 
         fun matchesWake(text: String, wakeWord: String = "nova", sensitivity: Int = 1): Boolean =
@@ -94,7 +104,8 @@ class WakeWordListener(
             return WakeHit(ultronTail, true)
         }
 
-        private fun matchUltronWake(text: String, sensitivity: Int): String? {
+        private fun matchUltronWake(rawText: String, sensitivity: Int): String? {
+            val text = normalizeUnknowns(rawText)
             val lower = text.lowercase(Locale.ROOT)
             ULTRON_DEVANAGARI.find(lower)?.let { m ->
                 return stripSummonFillers(text, m.range.last)
@@ -114,7 +125,9 @@ class WakeWordListener(
                 if (sensitivity >= 1 && token in ULTRON_FUZZY_TOKENS) {
                     val prev = if (i > 0) tokens[i - 1].value else ""
                     val next = if (i + 1 < tokens.size) tokens[i + 1].value else ""
-                    if (prev in ULTRON_CONTEXT_BEFORE || next in ULTRON_CONTEXT_AFTER) {
+                    if (prev in ULTRON_CONTEXT_BEFORE || next in ULTRON_CONTEXT_AFTER ||
+                        tokens.size == 1
+                    ) {
                         return stripSummonFillers(text, tokens[i].range.last)
                     }
                 }

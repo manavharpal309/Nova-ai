@@ -147,6 +147,36 @@ class WakeWordListenerTest {
     }
 
     @Test
+    fun matchesGrammarModelOutput() {
+        val nova = WakeWordListener.matchWakeHit("hey nova [unk]")
+        assertNotNull(nova)
+        assertFalse(nova!!.ultron)
+        assertEquals("", nova.query)
+
+        val ultron = WakeWordListener.matchWakeHit("hey ultra [unk]")
+        assertNotNull(ultron)
+        assertTrue(ultron!!.ultron)
+        assertEquals("", ultron.query)
+
+        val solo = WakeWordListener.matchWakeHit("ultra [unk]")
+        assertNotNull(solo)
+        assertTrue(solo!!.ultron)
+        assertEquals("", solo.query)
+
+        val query = WakeWordListener.matchWakeHit("hey ultra weather batao")
+        assertNotNull(query)
+        assertTrue(query!!.ultron)
+        assertEquals("weather batao", query.query)
+
+        val leading = WakeWordListener.matchWakeHit("ultra weather batao")
+        assertNotNull(leading)
+        assertTrue(leading!!.ultron)
+        assertEquals("weather batao", leading.query)
+
+        assertNull(WakeWordListener.matchWakeHit("ultra fast phone"))
+    }
+
+    @Test
     fun languageCandidatesPreferResolvedLanguage() {
         assertEquals(
             listOf("", "en-US", "en-IN"),

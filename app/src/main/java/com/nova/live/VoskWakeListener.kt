@@ -102,7 +102,12 @@ class VoskWakeListener(
             mdl = Model(modelDir.absolutePath)
             model = mdl
             if (!active) return
-            recog = Recognizer(mdl, SAMPLE_RATE.toFloat())
+            val grammar = WakeGrammarCore.build(wakeWord)
+            recog = try {
+                Recognizer(mdl, SAMPLE_RATE.toFloat(), grammar)
+            } catch (_: Throwable) {
+                Recognizer(mdl, SAMPLE_RATE.toFloat())
+            }
             recognizer = recog
             if (!active) return
             rec = openRecord()
@@ -251,7 +256,9 @@ class VoskWakeListener(
         return try {
             val obj = JSONObject(json)
             val raw = if (endpoint) obj.optString("text") else obj.optString("partial")
-            raw.trim()
+            raw.replace("[unk]", " ", ignoreCase = true)
+                .replace(Regex("\\s+"), " ")
+                .trim()
         } catch (_: Throwable) {
             ""
         }
