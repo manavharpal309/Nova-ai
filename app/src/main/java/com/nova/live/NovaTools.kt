@@ -539,6 +539,31 @@ object NovaTools {
         )
         .put(
             function(
+                "whiteboard",
+                "Teach on a full-screen animated whiteboard with step-by-step drawing and narration. Use for 'whiteboard par samjhao', 'board par samjhao', 'diagram se samjhao', 'visually samjhao'. action=teach opens the board and draws each step's title, bullets, equation and simple diagrams (boxes, circles, flow chains, arrows, lines). Provide 4-7 clear steps: each with title, 2-4 short bullets, a speech line to narrate, optional equation and draw hints like 'flow: A -> B -> C', 'box: label', 'circle: label', 'arrow: label', 'line: label'. narrate=true (default) speaks each step with local TTS; in a live voice call set narrate=false and speak yourself. save_cards=true adds step flashcards to the study deck for revision/quiz. action=stop closes the board.",
+                JSONObject()
+                    .put("action", prop("STRING", "teach or stop; default teach", listOf("teach", "stop")))
+                    .put("title", prop("STRING", "Lesson title or topic, e.g. Photosynthesis"))
+                    .put(
+                        "steps",
+                        arrayOfObjectsProp(
+                            "Lesson steps in order. Write in the user's language (Hinglish/Hindi/English), keep bullets short.",
+                            JSONObject()
+                                .put("title", prop("STRING", "Step heading"))
+                                .put("bullets", prop("ARRAY", "2-4 short bullet points for the board"))
+                                .put("speech", prop("STRING", "1-2 sentences to narrate for this step"))
+                                .put("equation", prop("STRING", "Optional formula or equation for this step"))
+                                .put("draw", prop("ARRAY", "Optional diagram hints: 'flow: A -> B -> C', 'box: label', 'circle: label', 'arrow: label', 'line: label'")),
+                            listOf("title")
+                        )
+                    )
+                    .put("script", prop("STRING", "Fallback plain text lesson: '# Heading' lines, '-' bullets, blank line = next step"))
+                    .put("narrate", prop("BOOLEAN", "Speak steps via local TTS; default true. Use false in live voice calls."))
+                    .put("save_cards", prop("BOOLEAN", "Auto-add step flashcards to the study deck; default false"))
+            )
+        )
+        .put(
+            function(
                 "set_brightness",
                 "Set the phone screen brightness to a percentage from 0 to 100. Requires Modify system settings permission.",
                 JSONObject().put("percent", prop("NUMBER", "Brightness percentage from 0 to 100")),
@@ -1814,7 +1839,7 @@ object ToolRunner {
         "get_weather", "screen_vision", "translate_screen",
         "translate_text", "get_news", "daily_briefing", "morning_briefing", "routine", "night_review", "weekly_review", "device_health", "expense_agent", "bill_agent", "health_agent", "relationship_agent", "notification_triage",
         "notification_intelligence", "smart_reply", "email_agent", "call_screening", "telegram_discord", "voice_note_transcribe",
-        "web_fetch", "live_rates", "qr_code", "camera_vision", "live_screen",
+        "web_fetch", "live_rates", "qr_code", "camera_vision", "live_screen", "whiteboard",
         "agent_task", "agent_control", "swarm", "council", "web_search", "wait",
         "termux_check", "termux_run", "build_apk", "opencode",
         "location", "scan_qr", "screen_time", "send_whatsapp",
@@ -2082,6 +2107,29 @@ object ToolRunner {
                 }
                 mainHandler.post { callback(result) }
             }
+            "whiteboard" -> worker.execute {
+                val action = args.optString("action").trim().lowercase(Locale.ROOT).ifEmpty { "teach" }
+                val result = if (action == "stop" || action == "close") {
+                    WhiteboardShare.stop()
+                } else {
+                    val title = args.optString("title").trim().ifEmpty { args.optString("topic").trim() }
+                    val lesson = WhiteboardCore.parseLesson(title, args.opt("steps"), args.optString("script"))
+                    if (lesson.steps.isEmpty()) {
+                        fail("Whiteboard lesson ke liye steps do: har step me title, 2-4 short bullets, speech aur optional draw hints (flow: A -> B -> C, box: label, circle: label, arrow: label), ya script text do.")
+                    } else {
+                        var cardsAdded = 0
+                        if (args.optBoolean("save_cards", false)) {
+                            cardsAdded = StudyTool.addWhiteboardCards(
+                                appContext,
+                                lesson.title,
+                                WhiteboardCore.flashcards(lesson)
+                            )
+                        }
+                        WhiteboardShare.start(appContext, lesson, args.optBoolean("narrate", true), cardsAdded)
+                    }
+                }
+                mainHandler.post { callback(result) }
+            }
             "camera_vision" -> {
                 val mode = args.optString("mode").trim().lowercase().ifEmpty { "look" }
                 if (mode == "start" || mode == "stop") {
@@ -2288,6 +2336,7 @@ object ToolRunner {
             "qr_code" -> QrTool.generate(context, args)
             "camera_vision" -> fail("camera_vision must be called asynchronously")
             "live_screen" -> fail("live_screen must be called asynchronously")
+            "whiteboard" -> fail("whiteboard must be called asynchronously")
             "agent_task" -> fail("agent_task must be called asynchronously")
             "swarm" -> fail("swarm must be called asynchronously")
             "council" -> fail("council must be called asynchronously")

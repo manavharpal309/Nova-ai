@@ -455,6 +455,30 @@ object StudyTool {
         }
     }
 
+    fun addWhiteboardCards(ctx: Context, deckRaw: String, drafts: List<Pair<String, String>>): Int {
+        if (drafts.isEmpty()) return 0
+        var cards = load(ctx)
+        val now = System.currentTimeMillis()
+        val deck = StudyCore.normalizeDeck(deckRaw)
+        var added = 0
+        for ((front, back) in drafts) {
+            val res = StudyCore.add(
+                cards = cards,
+                deck = deck,
+                front = front,
+                back = back,
+                tags = StudyCore.normalizeTags("whiteboard"),
+                now = now
+            )
+            if (res.ok && res.card != null) {
+                cards = res.cards
+                added++
+            }
+        }
+        if (added > 0) save(ctx, cards)
+        return added
+    }
+
     private fun decks(ctx: Context): JSONObject {
         val cards = load(ctx)
         val now = System.currentTimeMillis()

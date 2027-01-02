@@ -123,6 +123,11 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <activity
+            android:name=".WhiteboardActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false" />
+
+        <activity
             android:name=".SketchActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="false"
