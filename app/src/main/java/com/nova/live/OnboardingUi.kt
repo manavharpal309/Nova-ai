@@ -691,7 +691,9 @@ class OnboardingUi(
         "install" -> Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
             activity.packageManager.canRequestPackageInstalls()
         "sms_read" -> granted(Manifest.permission.READ_SMS)
-        "phone" -> granted(Manifest.permission.CALL_PHONE) && granted(Manifest.permission.SEND_SMS)
+        "phone" -> granted(Manifest.permission.CALL_PHONE) &&
+            granted(Manifest.permission.SEND_SMS) &&
+            granted(Manifest.permission.ANSWER_PHONE_CALLS)
         "call_log" -> granted(Manifest.permission.READ_CALL_LOG)
         "contacts" -> granted(Manifest.permission.READ_CONTACTS)
         "write_contacts" -> granted(Manifest.permission.WRITE_CONTACTS)

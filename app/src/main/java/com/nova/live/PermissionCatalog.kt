@@ -30,7 +30,7 @@ object PermissionCatalog {
             "Messages & Calls",
             listOf(
                 Item("sms_read", "SMS read", "OTP, bank alerts aur messages padhna", "send", "green"),
-                Item("phone", "Phone & SMS send", "Call lagana aur SMS bhejna", "phone", "green"),
+                Item("phone", "Phone, SMS & Call answer", "Call lagana/uthana aur SMS bhejna", "phone", "green"),
                 Item("call_log", "Call log", "Recent aur missed calls dekhna", "history", "amber"),
                 Item("contacts", "Contacts read", "Naam, number aur email dhoondhna", "user", "green"),
                 Item("write_contacts", "Save contact", "Naya contact save karna", "plus", "blue")

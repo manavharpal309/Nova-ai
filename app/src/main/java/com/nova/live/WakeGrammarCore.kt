@@ -40,6 +40,19 @@ object WakeGrammarCore {
         "chota", "bada", "acha", "theek", "lo", "na", "ya", "se", "ko"
     )
 
+    private val CALL_PHRASES = listOf(
+        "pick up", "pickup", "pick up the call", "pick up karo", "pick karo",
+        "answer", "answer call", "answer karo", "attend", "attend call", "attend karo",
+        "receive", "receive call", "receive karo", "accept", "accept call", "accept karo",
+        "reject", "reject call", "reject karo", "decline", "decline call", "decline karo",
+        "cut", "cut call", "cut the call", "cut karo", "end call", "end karo",
+        "dismiss", "cancel call", "kaat", "kaat do", "kato", "kat do", "call kaat do",
+        "phone kaat do", "mat uthao", "mat utha", "nahi uthana", "nahi uthao",
+        "na uthao", "uthana mat", "uthao mat", "don't answer", "dont answer",
+        "don't pick up", "dont pick up", "uthao", "utha", "utha lo", "call uthao",
+        "phone uthao", "pick", "up", "mat", "don't", "dont", "nahi", "na"
+    )
+
     fun build(wakeWord: String): String {
         val target = wakeWord.trim().lowercase(Locale.ROOT).ifEmpty { "nova" }
         val out = LinkedHashSet<String>()
@@ -50,6 +63,7 @@ object WakeGrammarCore {
             out.add("hey $target")
         }
         out.addAll(COMMAND_WORDS)
+        out.addAll(CALL_PHRASES)
         out.add("[unk]")
         return out.joinToString(prefix = "[", postfix = "]") { "\"${escape(it)}\"" }
     }

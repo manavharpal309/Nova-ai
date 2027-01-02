@@ -259,6 +259,7 @@ class NovaNotificationListenerService : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         val key = sbn?.key ?: return
         synchronized(entries) { entries.remove(key) }
+        if (sbn.notification?.category == Notification.CATEGORY_CALL) CallRingState.clear()
     }
 
     private fun record(sbn: StatusBarNotification?, fromConnect: Boolean = false) {
@@ -266,7 +267,6 @@ class NovaNotificationListenerService : NotificationListenerService() {
         val key = notification.key ?: return
         val n = notification.notification ?: return
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
-        if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) return
         if (notification.packageName == packageName) return
         val extras = n.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
@@ -275,6 +275,27 @@ class NovaNotificationListenerService : NotificationListenerService() {
                 ?: extras.getCharSequence(Notification.EXTRA_TEXT)
             )?.toString()?.trim().orEmpty()
         if (title.isEmpty() && text.isEmpty()) return
+        if (!fromConnect) {
+            if (NotificationSpeakCore.isCallCategory(n.category) &&
+                NotificationSpeakCore.looksLikeIncomingCall(title, text, n.fullScreenIntent != null)
+            ) {
+                CallRingState.onIncoming()
+            }
+            try {
+                NotificationSpeaker.onIncoming(
+                    applicationContext,
+                    notification.packageName,
+                    appLabel(notification.packageName),
+                    title,
+                    text,
+                    n.category,
+                    key,
+                    n.fullScreenIntent != null
+                )
+            } catch (_: Throwable) {
+            }
+        }
+        if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) return
         var replyIntent: PendingIntent? = null
         val replyInputs = mutableListOf<RemoteInput>()
         try {

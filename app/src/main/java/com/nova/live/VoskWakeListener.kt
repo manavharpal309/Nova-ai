@@ -214,6 +214,21 @@ class VoskWakeListener(
                 val text = extractText(json, endpoint)
                 if (text.isNotBlank()) {
                     if (endpoint) WakeTrace.final(text) else WakeTrace.partial(text)
+                    if (endpoint && CallRingState.isRinging(context)) {
+                        val callAction = CallCommandCore.match(text)
+                        if (callAction != null) {
+                            val done = CallAnswerer.perform(context, callAction)
+                            WakeTrace.reject(
+                                if (done) "call-" + callAction.name.lowercase()
+                                else "call-failed",
+                                text
+                            )
+                            recentPeak = 0f
+                            recentPeakAt = now
+                            utterance.clear()
+                            continue
+                        }
+                    }
                     val hit = WakeWordListener.matchWakeHit(text, wakeWord, sensitivity)
                     if (hit != null && recentPeak >= MIN_WAKE_PEAK_RMS &&
                         (hit.query.isNotEmpty() || endpoint)

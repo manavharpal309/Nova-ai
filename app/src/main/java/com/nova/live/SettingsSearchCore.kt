@@ -122,6 +122,7 @@ object SettingsSearchCore {
         entry("cloud-sync", "Cloud Sync (WebDAV Backup)", "WebDAV URL, username, password aur Sync Passphrase — encrypted backup", "connectors", "cloud sync webdav backup yaadein notes expenses settings passphrase"),
         entry("expense-budget", "Expense Budget", "Monthly kharch ki limit (0 = off) aur subscriptions", "connectors", "expense budget monthly kharch paisa subscription limit"),
         entry("auto-reply", "Auto-Reply (WhatsApp, SMS & Calls)", "Busy auto-reply mode Off, DND Only, Always; known contacts calls aur auto-reply message", "connectors", "auto reply whatsapp sms calls busy dnd always message"),
+        entry("notif-speak", "Notification Read-Aloud & Caller Announce", "Incoming notifications bol kar sunao, locked screen only, caller ka naam bolo, TTS test", "connectors", "notification read aloud bol kar sunao tts caller naam announce call"),
         entry("birthdays", "Birthdays & Anniversaries", "Contacts se birthdays aur anniversaries wishes aur daily reminder time", "connectors", "birthday anniversary wishes reminder contacts"),
         entry("habits-water", "Habits & Water Tracker", "Water goal ml, daily check-in time aur habits", "connectors", "habits water tracker paani goal ml check in reminder"),
         entry("voice-guardian", "Voice Guardian & Away Mode", "Voiceprint security, owner awaaz, sensitivity aur Away Mode switch", "connectors", "voice guardian away mode voiceprint security owner sample"),

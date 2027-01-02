@@ -3,9 +3,9 @@
 Goal: Nova ko reliable personal AI companion + phone agent banane ke liye step-by-step ProMax.
 Constraint: sirf phone (3.7GB RAM, 8 core, ~7.3GB free storage, no PC, no root).
 Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par install + test, phir OTA sync.
-Current: **v2.84 (versionCode 185)** — Owner-only wake + media guard: "Sirf owner ki awaaz par wake" (Voice Guardian voiceprint) aur media (YouTube/video/gaana) chalte waqt wake pause; live voice session me owner-voice gate (doosri awaaz/media par Gemini uplink block + audio output block, owner wapas bolne par buffered audio flush); heavy/complex task chat se auto-detect hoke Ultron Overdrive ko handoff (120 steps / 30 min, delegated mission me Nova + Ultron dono tools).
+Current: **v2.85 (versionCode 186)** — Notifications & Calls pack: incoming notification/message auto read-aloud local TTS se (locked-screen-only mode, app name + sender + text, dedupe, Hindi/English auto voice), caller ka naam bol kar announce, aur call ringing ke waqt "pick up / uthao" ya "reject / kaat do" bol kar call answer/reject (TelecomManager `ANSWER_PHONE_CALLS` + accessibility fallback, wake grammar me call phrases).
 
-## Shipped (2.37 → 2.84)
+## Shipped (2.37 → 2.85)
 - 2.38: compact tool guide + smart tool loading (speed fix)
 - 2.39–2.42: Morning Briefing, Routine Scheduler, Night Review, Notification Triage agents
 - 2.43: Communication pack (notification intelligence, smart reply, email agent, call screening, Telegram/Discord, voice note transcriber)
@@ -45,6 +45,7 @@ Current: **v2.84 (versionCode 185)** — Owner-only wake + media guard: "Sirf ow
 - 2.82: Nova wake hamesha available — custom wake word set hone par bhi "Hey Nova"/"Nova" + "Hey Ultron" dono kaam karte hain; grammar me Nova/Ultron phrases always included, matcher custom target check ke baad Nova fallback, ultron-configured target par Nova wake ko Ultron nahi samjha jata
 - 2.83: Background headless voice session + wake false-trigger fix — "Hey Nova"/"Hey Ultron" ab app screen khole bina background me voice session start karte hain (NovaWakeService ke andar HeadlessVoiceSession; notification "Nova sun rahi hai"/"Nova bol rahi hai" + "Band karo"; idle auto-stop; CONFIRM tools background me deny), aur solo wake ab Vosk endpoint + minimum mic energy ke baad hi fire hota hai (transient partials se false activation band)
 - 2.84: Owner-only wake + media guard + heavy-task handoff — wake aur live voice dono owner voiceprint par (doosri awaaz/media par block, owner audio buffer flush), Settings toggles, WakeTrace rejects diagnostics; heavy task chat se auto-detect hoke Ultron Overdrive ko delegate (HeavyTaskCore, 120 steps/30 min, delegated prompt + Nova/Ultron dono tools, result notification)
+- 2.85: Notifications & Calls pack — incoming notification read-aloud local TTS (Settings → Auto-Reply card me toggles + TTS test, locked-screen-only mode, app/sender/text format, dedupe, Devanagari par hi-IN voice), caller announce ("Incoming call from <naam>"), call ringing par voice "pick up/uthao/answer" ya "reject/kaat do/decline" se call answer/reject (CallRingState, CallCommandCore, CallAnswerer → TelecomManager + accessibility tap fallback, ANSWER_PHONE_CALLS runtime permission, wake grammar me call phrases)
 
 ## Phase 0 — Base mazboot (abhi)
 - [x] Nova 2.59 install + verify; purane APK delete (sirf latest APK rakha, ~400MB free)
@@ -83,7 +84,7 @@ Current: **v2.84 (versionCode 185)** — Owner-only wake + media guard: "Sirf ow
 
 ## Maya gap features plan (Android-only, phone-only)
 
-- [ ] 2.85 — Notifications & Calls pack: local TTS + incoming notification/message auto read-aloud (app filters, quiet hours); caller name announce + "pick up/reject" voice se call answer/reject (CallScreening + accessibility fallback)
+- [x] 2.85 — Notifications & Calls pack: local TTS + incoming notification/message auto read-aloud (locked-screen-only mode, dedupe, Hindi/English voice); caller name announce + "pick up/reject/uthao/kaat do" voice se call answer/reject (TelecomManager + accessibility fallback). Quiet hours / per-app filter next iteration me.
 - [ ] 2.86 — WhatsApp pack: chats read aloud (accessibility/notification parse), photos/files send, WhatsApp voice/video call trigger, WhatsApp Business support
 - [ ] 2.87 — Live Vision pack: live screen share Q&A (MediaProjection frames -> Gemini, low FPS + battery guard); live game commentary
 - [ ] 2.88 — Whiteboard teaching: full-screen whiteboard (text/shapes/arrows + TTS narration), study tool se route

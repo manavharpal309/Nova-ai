@@ -1397,7 +1397,7 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
             host.settingsPermission("sms_read")
         }))
         msg.addView(NovaUi.hRule(activity))
-        msg.addView(actionRow("phone", NovaUi.green, "Phone & SMS", "call, send_sms aur WhatsApp message ke liye", {
+        msg.addView(actionRow("phone", NovaUi.green, "Phone, SMS & Call answer", "call, call uthana, send_sms aur WhatsApp message ke liye", {
             host.settingsPermission("phone")
         }))
         msg.addView(NovaUi.hRule(activity))
@@ -1914,6 +1914,30 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
         autoReplyCard.addView(textDesc("Test: mode Always On karo, phir doosre phone se WhatsApp/SMS bhejo — Nova turant reply karegi. Nova se bolo: \"auto reply status\".").apply {
             setPadding(0, dp(8), 0, 0)
         })
+        autoReplyCard.addView(NovaUi.hRule(activity).apply { setPadding(0, dp(10), 0, dp(6)) })
+        autoReplyCard.addView(textTitle("Notification Read-Aloud & Caller Announce"))
+        autoReplyCard.addView(toggle(
+            "Incoming notifications bol kar sunao",
+            "Naya message/notification aane par local TTS se read-aloud. Notification access on hona chahiye.",
+            Prefs.KEY_NOTIF_SPEAK,
+            false
+        ))
+        autoReplyCard.addView(toggle(
+            "Sirf locked screen par sunao",
+            "On = sirf screen band/locked hone par padho; Off = har notification par padho.",
+            Prefs.KEY_NOTIF_SPEAK_LOCKED_ONLY,
+            true
+        ))
+        autoReplyCard.addView(toggle(
+            "Call par caller ka naam bolo",
+            "Incoming call aane par caller ka naam bol kar announce karo.",
+            Prefs.KEY_CALL_ANNOUNCE,
+            true
+        ))
+        autoReplyCard.addView(actionRow("bell", NovaUi.blue, "TTS test", "Notification read-aloud aawaz test karo", {
+            NotificationSpeaker.testSpeak(activity, "Nova notification read aloud test")
+            host.settingsToast("TTS test bheja gaya")
+        }))
         box.addView(autoReplyCard)
 
         val birthdayCard = card(12)

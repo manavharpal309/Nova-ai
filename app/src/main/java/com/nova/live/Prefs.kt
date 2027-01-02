@@ -115,6 +115,9 @@ object Prefs {
     const val KEY_AUTO_REPLY_MESSAGE = "auto_reply_message"
     const val KEY_AUTO_REPLY_LAST = "auto_reply_last"
     const val KEY_AUTO_REPLY_CALLS = "auto_reply_calls"
+    const val KEY_NOTIF_SPEAK = "notif_speak"
+    const val KEY_NOTIF_SPEAK_LOCKED_ONLY = "notif_speak_locked_only"
+    const val KEY_CALL_ANNOUNCE = "call_announce"
     const val KEY_BIRTHDAY_REMINDER_ENABLED = "birthday_reminder_enabled"
     const val KEY_BIRTHDAY_REMINDER_HOUR = "birthday_reminder_hour"
     const val KEY_BIRTHDAY_REMINDER_MINUTE = "birthday_reminder_minute"
@@ -700,6 +703,15 @@ object Prefs {
 
     fun autoReplyCalls(ctx: Context): Boolean =
         get(ctx).getBoolean(KEY_AUTO_REPLY_CALLS, false)
+
+    fun notifSpeak(ctx: Context): Boolean =
+        get(ctx).getBoolean(KEY_NOTIF_SPEAK, false)
+
+    fun notifSpeakLockedOnly(ctx: Context): Boolean =
+        get(ctx).getBoolean(KEY_NOTIF_SPEAK_LOCKED_ONLY, true)
+
+    fun callAnnounce(ctx: Context): Boolean =
+        get(ctx).getBoolean(KEY_CALL_ANNOUNCE, true)
 
     fun birthdayReminderEnabled(ctx: Context): Boolean =
         get(ctx).getBoolean(KEY_BIRTHDAY_REMINDER_ENABLED, false)

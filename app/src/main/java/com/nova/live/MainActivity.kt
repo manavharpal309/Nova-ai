@@ -2697,6 +2697,7 @@ class MainActivity : Activity() {
         add(Manifest.permission.READ_CONTACTS)
         add(Manifest.permission.WRITE_CONTACTS)
         add(Manifest.permission.CALL_PHONE)
+        add(Manifest.permission.ANSWER_PHONE_CALLS)
         add(Manifest.permission.SEND_SMS)
         add(Manifest.permission.READ_SMS)
         add(Manifest.permission.READ_CALL_LOG)
@@ -2771,6 +2772,11 @@ class MainActivity : Activity() {
         val need = mutableListOf<String>()
         if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
             need.add(Manifest.permission.CALL_PHONE)
+        }
+        if (checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            need.add(Manifest.permission.ANSWER_PHONE_CALLS)
         }
         if (checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
             need.add(Manifest.permission.SEND_SMS)
