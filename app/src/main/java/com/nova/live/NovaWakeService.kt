@@ -26,6 +26,7 @@ class NovaWakeService : Service() {
         const val ACTION_STOP = "com.nova.live.action.WAKE_STOP"
         const val ACTION_DISABLE = "com.nova.live.action.WAKE_DISABLE"
         const val ACTION_RESTART = "com.nova.live.action.WAKE_RESTART"
+        const val ACTION_STOP_SESSION = "com.nova.live.action.WAKE_STOP_SESSION"
         const val EXTRA_WAKE = "nova_wake"
         const val EXTRA_WAKE_QUERY = "nova_wake_query"
         const val EXTRA_WAKE_ULTRON = "nova_wake_ultron"
@@ -137,6 +138,11 @@ class NovaWakeService : Service() {
             svc.main.post { svc.wakeOrb?.refresh() }
         }
 
+        fun stopHeadlessForUi() {
+            val svc = current ?: return
+            svc.main.post { svc.stopHeadless(false) }
+        }
+
         internal fun clearError() {
             lastError = null
         }
@@ -144,6 +150,7 @@ class NovaWakeService : Service() {
 
     private val main = Handler(Looper.getMainLooper())
     private var listener: VoskWakeListener? = null
+    private var headless: HeadlessVoiceSession? = null
     private var wakeOrb: WakeEdgeLight? = null
     private var mediaSession: MediaSession? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -224,27 +231,35 @@ class NovaWakeService : Service() {
         when (action) {
             ACTION_DISABLE -> {
                 Prefs.setWakeEnabled(this, false)
+                stopHeadlessInternal()
                 stopListening()
                 stopForegroundCompat()
                 stopSelf()
                 return START_NOT_STICKY
             }
             ACTION_STOP -> {
+                stopHeadlessInternal()
                 stopListening()
                 stopForegroundCompat()
                 stopSelf()
                 return START_NOT_STICKY
+            }
+            ACTION_STOP_SESSION -> {
+                stopHeadless(true)
+                return START_STICKY
             }
             ACTION_PAUSE -> {
                 pauseInternal()
                 return START_STICKY
             }
             ACTION_RESTART -> {
+                stopHeadlessInternal()
                 paused = false
                 stopListening()
                 return startServiceFully()
             }
             ACTION_START -> {
+                stopHeadlessInternal()
                 paused = false
                 return startServiceFully()
             }
@@ -296,6 +311,7 @@ class NovaWakeService : Service() {
     }
 
     private fun pauseInternal() {
+        stopHeadlessInternal()
         if (paused && listener == null) return
         paused = true
         stopListening()
@@ -310,6 +326,7 @@ class NovaWakeService : Service() {
     }
 
     private fun resumeInternal() {
+        stopHeadlessInternal()
         if (!canStart(this)) return
         paused = false
         if (listener?.isActive == true) {
@@ -471,6 +488,11 @@ class NovaWakeService : Service() {
         lastError = null
         val heard = if (ultron) "Ultron" else wakeLabel()
         orb().flash(ultron)
+        if (!MainActivity.foreground) {
+            clearTriggerNotification()
+            startHeadlessSession(query, ultron)
+            return
+        }
         updateNotification("$heard suna — tap karo ya bolo", tapToTalk = true, title = "$heard chalu hai")
         val launch = Intent(this, MainActivity::class.java)
             .addFlags(
@@ -491,6 +513,88 @@ class NovaWakeService : Service() {
                 startListening()
             }
         }, 9000L)
+    }
+
+    private fun startHeadlessSession(query: String, ultron: Boolean) {
+        paused = true
+        wakeOrb?.setWanted(false)
+        val heard = if (ultron) "Ultron" else wakeLabel()
+        var self: HeadlessVoiceSession? = null
+        val session = HeadlessVoiceSession(this, object : HeadlessVoiceSession.Callback {
+            override fun onStatus(text: String, speaking: Boolean) {
+                if (!running || headless !== self) return
+                updateNotification(
+                    text,
+                    tapToTalk = false,
+                    title = if (speaking) "Nova bol rahi hai" else "Nova sun rahi hai",
+                    sessionActive = true
+                )
+            }
+
+            override fun onClosed(reason: String?) {
+                main.post {
+                    if (headless !== self) return@post
+                    headless = null
+                    onHeadlessClosed(reason)
+                }
+            }
+        })
+        self = session
+        headless = session
+        acquireWakeLock()
+        updateNotification(
+            "Connect ho rahi hu…",
+            tapToTalk = false,
+            title = "$heard chalu hai",
+            sessionActive = true
+        )
+        session.start(query, ultron)
+    }
+
+    private fun stopHeadlessInternal() {
+        val session = headless
+        headless = null
+        if (session != null) {
+            try {
+                session.stop()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun stopHeadless(resumeWake: Boolean) {
+        val session = headless ?: return
+        headless = null
+        try {
+            session.stop()
+        } catch (_: Throwable) {
+        }
+        if (!running) return
+        if (resumeWake) {
+            paused = false
+            startListening()
+        } else {
+            paused = true
+            updateNotification("Session active — wake paused", tapToTalk = false)
+        }
+    }
+
+    private fun onHeadlessClosed(reason: String?) {
+        if (!running) return
+        if (reason != null && reason.startsWith("error")) {
+            paused = false
+            val msg = reason.removePrefix("error").trimStart(':', ' ').ifEmpty { "Connection fail" }
+                .take(100)
+            lastError = msg
+            Diag.report(this, "Connection", "Background session fail: $msg")
+            updateNotification("Error: $msg", tapToTalk = false)
+            main.postDelayed({
+                if (running && !paused && headless == null) startListening()
+            }, 5000L)
+            return
+        }
+        paused = false
+        startListening()
     }
 
     private fun postWakeTrigger(query: String, ultron: Boolean = false) {
@@ -587,7 +691,8 @@ class NovaWakeService : Service() {
     private fun buildNotification(
         text: String,
         tapToTalk: Boolean,
-        title: String = "Nova"
+        title: String = "Nova",
+        sessionActive: Boolean = false
     ): Notification {
         val open = Intent(this, MainActivity::class.java)
             .addFlags(
@@ -602,7 +707,7 @@ class NovaWakeService : Service() {
             open,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        return Notification.Builder(this, CHANNEL_ID)
+        val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_fg)
             .setContentTitle(title)
             .setContentText(text)
@@ -611,20 +716,36 @@ class NovaWakeService : Service() {
             .setOnlyAlertOnce(true)
             .setPriority(Notification.PRIORITY_LOW)
             .setCategory(Notification.CATEGORY_SERVICE)
-            .setVisibility(Notification.VISIBILITY_SECRET)
-            .build()
+            .setVisibility(if (sessionActive) Notification.VISIBILITY_PUBLIC else Notification.VISIBILITY_SECRET)
+        if (sessionActive) {
+            val stop = Intent(this, NovaWakeService::class.java).setAction(ACTION_STOP_SESSION)
+            val stopPi = PendingIntent.getService(
+                this,
+                2,
+                stop,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(android.R.drawable.ic_media_pause, "Band karo", stopPi)
+        }
+        return builder.build()
     }
 
-    private fun updateNotification(text: String, tapToTalk: Boolean, title: String = "Nova") {
+    private fun updateNotification(
+        text: String,
+        tapToTalk: Boolean,
+        title: String = "Nova",
+        sessionActive: Boolean = false
+    ) {
         if (!running) return
         try {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.notify(NOTIFICATION_ID, buildNotification(text, tapToTalk, title))
+            manager.notify(NOTIFICATION_ID, buildNotification(text, tapToTalk, title, sessionActive))
         } catch (_: Throwable) {
         }
     }
 
     override fun onDestroy() {
+        stopHeadlessInternal()
         stopListening()
         wakeOrb?.release()
         wakeOrb = null

@@ -3,7 +3,7 @@
 Goal: Nova ko reliable personal AI companion + phone agent banane ke liye step-by-step ProMax.
 Constraint: sirf phone (3.7GB RAM, 8 core, ~7.3GB free storage, no PC, no root).
 Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par install + test, phir OTA sync.
-Current: **v2.82 (versionCode 183)** — Nova wake hamesha available: custom wake word set hone par bhi "Hey Nova"/"Nova" aur "Hey Ultron" dono kaam karte hain (grammar me Nova + Ultron phrases always included; matcher custom ke baad Nova fallback, Ultron target Nova ko galti se Ultron na samjhe).
+Current: **v2.83 (versionCode 184)** — Background headless voice session + wake false-trigger fix: "Hey Nova"/"Hey Ultron" ab app khole bina background me voice session chalu karti hai (same foreground service; notification "Nova sun rahi hai"/"Nova bol rahi hai" + "Band karo"; idle par auto-stop; CONFIRM tools background me deny), aur solo wake ab Vosk endpoint + minimum mic energy ke baad hi fire hota hai taaki bina bole baar-baar activate na ho.
 
 ## Shipped (2.37 → 2.71)
 - 2.38: compact tool guide + smart tool loading (speed fix)
@@ -43,6 +43,7 @@ Current: **v2.82 (versionCode 183)** — Nova wake hamesha available: custom wak
 - 2.80: Wake word accuracy fix — Vosk model en-US "hey nova"/"ultra" ko galat sunta tha (e.g. "he nor were", "hey i'll drawn"); ab Recognizer grammar-restricted hai (WakeGrammarCore: nova/ultra wake phrases + common Hinglish/English command words + `[unk]`), `[unk]` tokens strip, solo "ultra"/"hey ultra" aur grammar output match; trailing command ke common words query me preserve hote hain; fallback unconstrained agar grammar load fail ho
 - 2.81: Nova wake diagnostics + phonetic variants — Health / Problems me WAKE DEBUG (grammar on/off, saved wake word), WAKE PARTIAL (last partial), WAKE HEARD (last 8 endpoint transcripts), WAKE HITS; grammar me "no va"/"hey no va"/"no vah"/"nowa"/"novah"/"novha"/"nobha"/"nauva" variants + matcher me nobha; taaki Indian pronunciation "Nova" bhi pakda jaye
 - 2.82: Nova wake hamesha available — custom wake word set hone par bhi "Hey Nova"/"Nova" + "Hey Ultron" dono kaam karte hain; grammar me Nova/Ultron phrases always included, matcher custom target check ke baad Nova fallback, ultron-configured target par Nova wake ko Ultron nahi samjha jata
+- 2.83: Background headless voice session + wake false-trigger fix — "Hey Nova"/"Hey Ultron" ab app screen khole bina background me voice session start karte hain (NovaWakeService ke andar HeadlessVoiceSession; notification "Nova sun rahi hai"/"Nova bol rahi hai" + "Band karo"; idle auto-stop; CONFIRM tools background me deny), aur solo wake ab Vosk endpoint + minimum mic energy ke baad hi fire hota hai (transient partials se false activation band)
 
 ## Phase 0 — Base mazboot (abhi)
 - [x] Nova 2.59 install + verify; purane APK delete (sirf latest APK rakha, ~400MB free)

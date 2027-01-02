@@ -82,6 +82,9 @@ class MainActivity : Activity() {
         private const val REQ_ONBOARD_ALL = 25
         const val EXTRA_SETUP_WAKE = "nova_setup_wake"
         const val ACTION_TALK_TO_NOVA = "com.nova.live.action.TALK_TO_NOVA"
+
+        @Volatile
+        var foreground: Boolean = false
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -607,6 +610,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         resumed = false
+        foreground = false
         ConfirmBus.handler = null
         main.removeCallbacks(healthTick)
         main.removeCallbacks(hudRefresh)
@@ -621,6 +625,8 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        foreground = true
+        NovaWakeService.stopHeadlessForUi()
         if (!startupRecorded) {
             startupRecorded = true
             val base = NovaApp.processStartElapsed
@@ -3153,24 +3159,7 @@ class MainActivity : Activity() {
             ?: Prefs.DEFAULT_VOICE
         val language = Prefs.get(this).getString(Prefs.KEY_LANG, Prefs.DEFAULT_LANG)
             ?: Prefs.DEFAULT_LANG
-        val savedPrompt = Prefs.get(this).getString(Prefs.KEY_PROMPT, Prefs.DEFAULT_PROMPT)
-            ?.trim()
-            .orEmpty()
-        val basePrompt = if (savedPrompt.isEmpty() || savedPrompt.contains("always call the") ||
-            savedPrompt == "You are Nova, a warm, friendly and capable phone assistant living on the user's Android phone. Keep answers natural, helpful and concise. You can control the phone with your tools. When the user asks you to do something on the phone, call the right tool instead of only explaining. After a tool result, confirm briefly what happened."
-        ) {
-            Prefs.DEFAULT_PROMPT
-        } else {
-            savedPrompt
-        }
-        val now = SimpleDateFormat("EEEE, d MMMM yyyy, h:mm a", Locale.getDefault()).format(Date())
-        val agentMem = AgentEngine.memoryBlock(this)
-        val prompt = Prefs.personaPrompt(this) + "\n\n" + basePrompt + "\n\n" + Prefs.toolGuide(this) +
-            "\n\n" + EmotionStore.promptBlock(this) +
-            "\n\n" + MemoryStore.promptBlock(this, sessionToolQuery) +
-            (if (agentMem.isNotBlank()) "\n\n" + agentMem else "") +
-            "\n\nCurrent date and time: " + now
-        val livePrompt = VoicePromptCore.withVoiceStyle(prompt)
+        val livePrompt = LivePromptCore.build(this, sessionToolQuery)
         val guarded = CurrentLiveListener()
         val model = LiveSession.MODELS[liveModelIndex.coerceIn(0, LiveSession.MODELS.size - 1)]
         val s = LiveSession(
@@ -3361,8 +3350,12 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_WAKE)
             return
         }
-        if (ultronWake && Prefs.persona(this).id != UltronCore.PERSONA_ID) {
-            Prefs.setPersona(this, UltronCore.PERSONA_ID)
+        if (ultronWake) {
+            if (Prefs.persona(this).id != UltronCore.PERSONA_ID) {
+                Prefs.setPersona(this, UltronCore.PERSONA_ID)
+            }
+        } else if (Prefs.persona(this).id == UltronCore.PERSONA_ID) {
+            Prefs.setPersona(this, Prefs.DEFAULT_PERSONA)
         }
         startSession(voiceMode = true, initialQuery = query)
     }

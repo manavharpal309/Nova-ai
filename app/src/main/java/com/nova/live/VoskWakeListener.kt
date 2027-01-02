@@ -23,8 +23,9 @@ class VoskWakeListener(
     companion object {
         private const val SAMPLE_RATE = 16000
         private const val CHUNK_BYTES = 3200 // 100ms @ 16kHz mono 16-bit
-        private const val GRACE_MS = 650L
         private const val READ_ERROR_LIMIT = 5
+        private const val PEAK_WINDOW_MS = 2500L
+        private const val MIN_WAKE_PEAK_RMS = 0.010f
     }
 
     @Volatile
@@ -128,10 +129,10 @@ class VoskWakeListener(
             onReady()
 
             val buffer = ByteArray(CHUNK_BYTES)
-            var wakeAt = 0L
-            var pendingUltron = false
             var readErrors = 0
             var gate = WakeBatteryCore.State()
+            var recentPeak = 0f
+            var recentPeakAt = 0L
             while (active) {
                 val n = rec.read(buffer, 0, buffer.size)
                 if (n < 0) {
@@ -144,20 +145,25 @@ class VoskWakeListener(
                 if (n == 0) continue
                 readErrors = 0
                 if (!active) return
+                val now = SystemClock.elapsedRealtime()
+                val level = WakeBatteryCore.rms(buffer, n)
+                if (now - recentPeakAt > PEAK_WINDOW_MS) {
+                    recentPeak = level
+                    recentPeakAt = now
+                } else if (level > recentPeak) {
+                    recentPeak = level
+                    recentPeakAt = now
+                }
                 if (batterySaver) {
-                    val decision = WakeBatteryCore.decide(
-                        WakeBatteryCore.rms(buffer, n),
-                        SystemClock.elapsedRealtime(),
-                        gate
-                    )
+                    val decision = WakeBatteryCore.decide(level, now, gate)
                     gate = decision.state
                     if (decision.reset) {
                         try {
                             recog.reset()
                         } catch (_: Throwable) {
                         }
-                        wakeAt = 0L
-                        pendingUltron = false
+                        recentPeak = 0f
+                        recentPeakAt = now
                     }
                     if (!decision.feed) continue
                 }
@@ -167,31 +173,22 @@ class VoskWakeListener(
                 if (text.isNotBlank()) {
                     if (endpoint) WakeTrace.final(text) else WakeTrace.partial(text)
                     val hit = WakeWordListener.matchWakeHit(text, wakeWord, sensitivity)
-                    if (hit != null) {
-                        WakeTrace.hit(hit.query, hit.ultron, text)
+                    if (hit != null && recentPeak >= MIN_WAKE_PEAK_RMS) {
                         if (hit.query.isNotEmpty()) {
+                            WakeTrace.hit(hit.query, hit.ultron, text)
                             fireWake(hit.query, hit.ultron)
                             return
                         }
-                        if (wakeAt == 0L) {
-                            wakeAt = SystemClock.elapsedRealtime()
-                            pendingUltron = hit.ultron
-                        }
-                        if (endpoint || SystemClock.elapsedRealtime() - wakeAt >= GRACE_MS) {
-                            fireWake("", pendingUltron || hit.ultron)
+                        if (endpoint) {
+                            WakeTrace.hit("", hit.ultron, text)
+                            fireWake("", hit.ultron)
                             return
                         }
-                    } else if (endpoint) {
-                        wakeAt = 0L
-                        pendingUltron = false
                     }
-                } else if (endpoint) {
-                    wakeAt = 0L
-                    pendingUltron = false
                 }
-                if (wakeAt != 0L && SystemClock.elapsedRealtime() - wakeAt >= GRACE_MS) {
-                    fireWake("", pendingUltron)
-                    return
+                if (endpoint) {
+                    recentPeak = 0f
+                    recentPeakAt = now
                 }
             }
         } catch (t: Throwable) {
