@@ -17,7 +17,9 @@ object ToolPolicy {
         "take_photo",
         "termux_run",
         "opencode",
-        "send_whatsapp"
+        "send_whatsapp",
+        "send_whatsapp_file",
+        "whatsapp_call"
     )
 
     // Powerful tools that the user asked to run freely by default; still listed in Settings so they can be set to Confirm or Block.
@@ -96,6 +98,8 @@ object ToolPolicy {
         "termux_run" -> "Termux me shell command chalana"
         "opencode" -> "OpenCode coding agent chalana (files edit + shell commands)"
         "send_whatsapp" -> "WhatsApp message bhejna"
+        "send_whatsapp_file" -> "WhatsApp par photo/file bhejna"
+        "whatsapp_call" -> "WhatsApp call lagana"
         else -> tool
     }
 }

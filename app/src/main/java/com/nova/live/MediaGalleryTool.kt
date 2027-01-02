@@ -48,6 +48,12 @@ object MediaGalleryTool {
         }
     }
 
+    fun latest(context: Context, type: String = "image"): Pair<Uri, String>? {
+        if (!hasMediaPermission(context)) return null
+        val item = collect(context, type, "").firstOrNull() ?: return null
+        return item.uri to item.name
+    }
+
     fun run(context: Context, args: JSONObject): JSONObject {
         if (!hasMediaPermission(context)) {
             return JSONObject()

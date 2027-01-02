@@ -24,6 +24,8 @@ object VoiceGuardian {
         "delete_note",
         "share_text",
         "send_whatsapp",
+        "send_whatsapp_file",
+        "whatsapp_call",
         "take_photo",
         "termux_run",
         "build_apk",

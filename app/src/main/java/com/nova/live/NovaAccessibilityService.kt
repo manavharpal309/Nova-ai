@@ -231,6 +231,36 @@ class NovaAccessibilityService : AccessibilityService() {
         return clickNode(node)
     }
 
+    fun tapWhatsAppCall(video: Boolean): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val pkg = root.packageName?.toString().orEmpty()
+        if (!pkg.startsWith("com.whatsapp")) return false
+        val idHints = if (video) {
+            listOf("video_call", "videocall", "video_call_button", "videocall_button")
+        } else {
+            listOf("voice_call", "voicecall", "voice_call_button", "voip_call", "call_button")
+        }
+        val labelHints = if (video) {
+            listOf("video call", "video call button")
+        } else {
+            listOf("voice call", "audio call")
+        }
+        var target: AccessibilityNodeInfo? = null
+        walk(root) { node ->
+            if (target != null) return@walk
+            if (!node.isVisibleToUser) return@walk
+            val id = node.viewIdResourceName.orEmpty().lowercase()
+            val desc = node.contentDescription?.toString()?.trim().orEmpty().lowercase()
+            val text = node.text?.toString()?.trim().orEmpty().lowercase()
+            if (!video && id.contains("video")) return@walk
+            val idMatch = id.isNotEmpty() && idHints.any { id.contains(it) }
+            val labelMatch = labelHints.any { desc == it || text == it }
+            if (idMatch || labelMatch) target = node
+        }
+        val node = target ?: return false
+        return clickNode(node)
+    }
+
     private fun labels(node: AccessibilityNodeInfo): List<String> {
         val out = mutableListOf<String>()
         node.text?.toString()?.takeIf { it.isNotBlank() }?.let { out.add(it) }

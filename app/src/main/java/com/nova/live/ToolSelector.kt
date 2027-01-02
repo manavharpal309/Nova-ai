@@ -5,7 +5,7 @@ object ToolSelector {
     private val CORE = setOf(
         "open_app", "open_site", "app_shortcut",
         "set_reminder", "set_alarm", "set_timer",
-        "call_contact", "send_sms", "send_whatsapp",
+        "call_contact", "send_sms", "send_whatsapp", "send_whatsapp_file", "whatsapp_call", "whatsapp_read",
         "read_notifications", "reply_notification", "notification_triage",
         "clipboard", "share_text",
         "device_info", "device_action", "set_brightness", "volume_exact", "play_media", "navigate",
@@ -42,7 +42,7 @@ object ToolSelector {
         Regex("""\b(sms|otp|auto[- ]?reply)\b""") to setOf("read_sms", "auto_reply"),
         Regex("""\b(spam|promo|promotions?|triage|notification summary)\b""") to setOf("notification_triage"),
         Regex("""\b(whatsapp|watsapp|contacts?|call log|missed call|call history|dial|birthdays?|janamdin|wish)\b""") to
-            setOf("contacts", "add_contact", "call_log", "birthdays", "auto_reply"),
+            setOf("contacts", "add_contact", "call_log", "birthdays", "auto_reply", "send_whatsapp", "send_whatsapp_file", "whatsapp_call", "whatsapp_read"),
         Regex("""\b(reminders?|alarms?)\b""") to setOf("reminders_manage", "alarms_manage"),
         Regex("""\b(calendar|meeting|appointment|event)\b""") to setOf("calendar", "birthdays"),
         Regex("""\b(news|samachar|khabar|headlines?|briefing|morning|subah)\b""") to setOf("get_news", "daily_briefing", "morning_briefing"),

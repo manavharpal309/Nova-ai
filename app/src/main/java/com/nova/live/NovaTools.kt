@@ -1073,8 +1073,43 @@ object NovaTools {
                 JSONObject()
                     .put("contact", prop("STRING", "WhatsApp contact name from the phone's contacts"))
                     .put("number", prop("STRING", "Phone number with country code, e.g. 919876543210"))
-                    .put("message", prop("STRING", "Message text to send")),
+                    .put("message", prop("STRING", "Message text to send"))
+                    .put("business", prop("BOOLEAN", "Use WhatsApp Business (com.whatsapp.w4b) if installed, default false")),
                 listOf("message")
+            )
+        )
+        .put(
+            function(
+                "send_whatsapp_file",
+                "Send a photo or file on WhatsApp to a contact. With no path, sends the latest gallery photo. Opens WhatsApp's share sheet with the attachment; when Nova accessibility is on, tries to pick the contact and tap Send automatically, otherwise asks the user to finish. Use for 'latest photo WhatsApp par bhejo', 'Rahul ko ye PDF WhatsApp karo'.",
+                JSONObject()
+                    .put("contact", prop("STRING", "WhatsApp contact name to send the file to"))
+                    .put("path", prop("STRING", "Optional absolute file path or content:// URI; empty = latest gallery photo"))
+                    .put("caption", prop("STRING", "Optional caption/message with the file"))
+                    .put("message", prop("STRING", "Alias for caption"))
+                    .put("business", prop("BOOLEAN", "Use WhatsApp Business if installed, default false"))
+            )
+        )
+        .put(
+            function(
+                "whatsapp_call",
+                "Start a WhatsApp voice or video call with a contact or phone number. Opens the chat and, when Nova accessibility is on, taps the voice/video call button automatically. Use for 'Rahul ko WhatsApp call karo', 'Mummy ko WhatsApp video call karo'.",
+                JSONObject()
+                    .put("contact", prop("STRING", "WhatsApp contact name from contacts"))
+                    .put("number", prop("STRING", "Phone number with country code, e.g. 919876543210"))
+                    .put("video", prop("BOOLEAN", "true for video call, false for voice call"))
+                    .put("business", prop("BOOLEAN", "Use WhatsApp Business if installed, default false"))
+            )
+        )
+        .put(
+            function(
+                "whatsapp_read",
+                "Read WhatsApp messages aloud with local TTS. If a WhatsApp chat is open, reads the current chat from the screen via accessibility; otherwise reads recent WhatsApp/WhatsApp Business notifications. Use for 'WhatsApp messages sunao', 'Rahul ka chat padho', 'WhatsApp par kya aaya hai bolo'.",
+                JSONObject()
+                    .put("source", prop("STRING", "auto, chat or notifications; default auto (open chat first, else notifications)", listOf("auto", "chat", "notifications")))
+                    .put("limit", prop("INTEGER", "How many recent notifications to read, default 8, max 30"))
+                    .put("hours", prop("INTEGER", "How many hours back for notification history, default 24"))
+                    .put("speak", prop("BOOLEAN", "Speak aloud with TTS, default true"))
             )
         )
         .put(
@@ -1772,6 +1807,7 @@ object ToolRunner {
         "agent_task", "agent_control", "swarm", "council", "web_search", "wait",
         "termux_check", "termux_run", "build_apk", "opencode",
         "location", "scan_qr", "screen_time", "send_whatsapp",
+        "send_whatsapp_file", "whatsapp_call", "whatsapp_read",
         "read_file", "list_files", "email", "health_data", "expenses",
         "pc_control", "smart_home", "memory_sync", "auto_reply", "birthdays",
         "habits", "doc_scan", "voice_guardian", "generate_image", "memory",
@@ -2014,6 +2050,18 @@ object ToolRunner {
                 val result = WhatsAppTool.send(appContext, args)
                 mainHandler.post { callback(result) }
             }
+            "send_whatsapp_file" -> worker.execute {
+                val result = WhatsAppTool.sendFile(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "whatsapp_call" -> worker.execute {
+                val result = WhatsAppTool.call(appContext, args)
+                mainHandler.post { callback(result) }
+            }
+            "whatsapp_read" -> worker.execute {
+                val result = WhatsAppTool.read(appContext, args)
+                mainHandler.post { callback(result) }
+            }
             "camera_vision" -> {
                 val mode = args.optString("mode").trim().lowercase().ifEmpty { "look" }
                 if (mode == "start" || mode == "stop") {
@@ -2246,6 +2294,9 @@ object ToolRunner {
             "scan_qr" -> fail("scan_qr must be called asynchronously")
             "screen_time" -> fail("screen_time must be called asynchronously")
             "send_whatsapp" -> fail("send_whatsapp must be called asynchronously")
+            "send_whatsapp_file" -> fail("send_whatsapp_file must be called asynchronously")
+            "whatsapp_call" -> fail("whatsapp_call must be called asynchronously")
+            "whatsapp_read" -> fail("whatsapp_read must be called asynchronously")
             "read_file" -> fail("read_file must be called asynchronously")
             "list_files" -> fail("list_files must be called asynchronously")
             "email" -> fail("email must be called asynchronously")

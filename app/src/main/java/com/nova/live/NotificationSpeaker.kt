@@ -104,6 +104,10 @@ object NotificationSpeaker {
         speak(ctx.applicationContext ?: ctx, text)
     }
 
+    fun speakNow(ctx: Context, text: String) {
+        speak(ctx.applicationContext ?: ctx, text)
+    }
+
     private fun isScreenOn(ctx: Context): Boolean = try {
         val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
         pm?.isInteractive ?: true
