@@ -103,11 +103,14 @@ class VoskWakeListener(
             model = mdl
             if (!active) return
             val grammar = WakeGrammarCore.build(wakeWord)
+            var grammarUsed = true
             recog = try {
                 Recognizer(mdl, SAMPLE_RATE.toFloat(), grammar)
             } catch (_: Throwable) {
+                grammarUsed = false
                 Recognizer(mdl, SAMPLE_RATE.toFloat())
             }
+            WakeTrace.started(grammarUsed, wakeWord)
             recognizer = recog
             if (!active) return
             rec = openRecord()
@@ -162,8 +165,10 @@ class VoskWakeListener(
                 val json = if (endpoint) recog.result else recog.partialResult
                 val text = extractText(json, endpoint)
                 if (text.isNotBlank()) {
+                    if (endpoint) WakeTrace.final(text) else WakeTrace.partial(text)
                     val hit = WakeWordListener.matchWakeHit(text, wakeWord, sensitivity)
                     if (hit != null) {
+                        WakeTrace.hit(hit.query, hit.ultron, text)
                         if (hit.query.isNotEmpty()) {
                             fireWake(hit.query, hit.ultron)
                             return

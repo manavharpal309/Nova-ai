@@ -13,6 +13,8 @@ class WakeGrammarCoreTest {
         assertTrue(grammar.endsWith("]"))
         assertTrue(grammar.contains("\"nova\""))
         assertTrue(grammar.contains("\"hey nova\""))
+        assertTrue(grammar.contains("\"hey no va\""))
+        assertTrue(grammar.contains("\"nowa\""))
         assertTrue(grammar.contains("\"ultra\""))
         assertTrue(grammar.contains("\"hey ultra\""))
         assertTrue(grammar.contains("\"ultron\""))

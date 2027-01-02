@@ -177,6 +177,24 @@ class WakeWordListenerTest {
     }
 
     @Test
+    fun matchesPhoneticNovaGrammarVariants() {
+        val split = WakeWordListener.matchWakeHit("hey no va")
+        assertNotNull(split)
+        assertFalse(split!!.ultron)
+        assertEquals("", split.query)
+
+        val query = WakeWordListener.matchWakeHit("hey novah open youtube")
+        assertNotNull(query)
+        assertFalse(query!!.ultron)
+        assertEquals("open youtube", query.query)
+
+        val nobha = WakeWordListener.matchWakeHit("nobha weather batao")
+        assertNotNull(nobha)
+        assertFalse(nobha!!.ultron)
+        assertEquals("weather batao", nobha.query)
+    }
+
+    @Test
     fun languageCandidatesPreferResolvedLanguage() {
         assertEquals(
             listOf("", "en-US", "en-IN"),

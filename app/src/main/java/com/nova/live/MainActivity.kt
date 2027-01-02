@@ -4396,6 +4396,19 @@ class MainActivity : Activity() {
                 "WAKE: ${NovaWakeService.statusText()}" +
                     (if (wakeError != null) " — $wakeError" else "")
             )
+            val grammar = when (WakeTrace.grammarUsed) {
+                true -> "on"
+                false -> "off (fallback)"
+                null -> "not started"
+            }
+            appendLine("WAKE DEBUG: grammar=$grammar word=\"${WakeTrace.wakeWordUsed}\"")
+            if (WakeTrace.lastPartial.isNotBlank()) {
+                appendLine("WAKE PARTIAL: ${WakeTrace.lastPartial}")
+            }
+            val finals = WakeTrace.finalsSummary()
+            if (finals.isNotBlank()) appendLine("WAKE HEARD: $finals")
+            val hits = WakeTrace.hitsSummary()
+            if (hits.isNotBlank()) appendLine("WAKE HITS: $hits")
             appendLine(
                 "SESSION: " + when {
                     !userWantsSession -> "off"

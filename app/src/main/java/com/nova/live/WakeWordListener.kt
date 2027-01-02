@@ -36,7 +36,7 @@ class WakeWordListener(
         private val WAKE_TOKENS = setOf(
             "nova", "novaa", "novaaa", "noova", "noba", "novha", "novah",
             "novva", "novar", "nobar", "nowa", "nowaa", "novoa", "nauva",
-            "navva"
+            "navva", "nobha"
         )
         private val WORD_REGEX = Regex("[\\p{L}\\p{N}]+")
         private val FIRST_WORD_REGEX = Regex("^[\\p{L}\\p{M}\\p{N}]+")

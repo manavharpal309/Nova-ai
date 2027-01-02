@@ -12,7 +12,10 @@ object WakeGrammarCore {
 
     private val NOVA_PHRASES = listOf(
         "nova", "hey nova", "nova jago", "hey nova jago",
-        "ok nova", "okay nova", "ok nova jago", "hello nova", "hi nova"
+        "ok nova", "okay nova", "ok nova jago", "hello nova", "hi nova",
+        "no va", "hey no va", "no vah", "hey no vah", "no wa", "hey no wa",
+        "no wah", "hey no wah", "nowa", "hey nowa", "novah", "hey novah",
+        "novaa", "noova", "novha", "nobha", "nauva", "nova jago", "no va jago"
     )
 
     private val COMMAND_WORDS = listOf(
