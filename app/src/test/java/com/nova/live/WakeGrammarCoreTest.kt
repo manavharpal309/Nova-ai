@@ -1,6 +1,5 @@
 package com.nova.live
 
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -24,12 +23,12 @@ class WakeGrammarCoreTest {
     }
 
     @Test
-    fun customWakeWordReplacesNovaPhrases() {
+    fun customWakeWordKeepsNovaAndUltronPhrases() {
         val grammar = WakeGrammarCore.build("Jarvis")
         assertTrue(grammar.contains("\"jarvis\""))
         assertTrue(grammar.contains("\"hey jarvis\""))
-        assertFalse(grammar.contains("\"hey nova\""))
-        assertFalse(grammar.contains("\"nova\""))
+        assertTrue(grammar.contains("\"hey nova\""))
+        assertTrue(grammar.contains("\"nova\""))
         assertTrue(grammar.contains("\"hey ultra\""))
     }
 

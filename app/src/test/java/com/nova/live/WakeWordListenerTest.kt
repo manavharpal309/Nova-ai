@@ -48,9 +48,18 @@ class WakeWordListenerTest {
             "open youtube",
             WakeWordListener.matchWake("Hey Jarvis, open youtube", "jarvis")
         )
-        assertNull(WakeWordListener.matchWake("Nova open youtube", "jarvis"))
+        assertEquals("open youtube", WakeWordListener.matchWake("Nova open youtube", "jarvis"))
+        assertEquals("open youtube", WakeWordListener.matchWake("hey nova open youtube", "jarvis"))
         assertNull(WakeWordListener.matchWake("hey jarvis", "hey nova"))
         assertEquals("karlo", WakeWordListener.matchWake("hey jarvis karlo", "hey jarvis"))
+        val novaWithCustom = WakeWordListener.matchWakeHit("hey nova open youtube", "jarvis")
+        assertNotNull(novaWithCustom)
+        assertFalse(novaWithCustom!!.ultron)
+        assertEquals("open youtube", novaWithCustom.query)
+        val novaWithUltronTarget = WakeWordListener.matchWakeHit("hey nova open youtube", "ultron")
+        assertNotNull(novaWithUltronTarget)
+        assertFalse(novaWithUltronTarget!!.ultron)
+        assertEquals("open youtube", novaWithUltronTarget.query)
     }
 
     @Test

@@ -44,9 +44,8 @@ object WakeGrammarCore {
         val target = wakeWord.trim().lowercase(Locale.ROOT).ifEmpty { "nova" }
         val out = LinkedHashSet<String>()
         out.addAll(ULTRON_PHRASES)
-        if (target == "nova") {
-            out.addAll(NOVA_PHRASES)
-        } else {
+        out.addAll(NOVA_PHRASES)
+        if (target != "nova") {
             out.add(target)
             out.add("hey $target")
         }

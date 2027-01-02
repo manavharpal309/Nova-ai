@@ -86,8 +86,11 @@ class WakeWordListener(
             val target = wakeWord.trim().lowercase(Locale.ROOT).ifEmpty { "nova" }
             val level = sensitivity.coerceIn(0, 2)
             val clean = normalizeUnknowns(text)
-            if (target == "nova") return matchNova(clean, level)
-            return matchCustom(clean, target, level)
+            if (target != "nova") {
+                val custom = matchCustom(clean, target, level)
+                if (custom != null) return custom
+            }
+            return matchNova(clean, level)
         }
 
         fun matchesWake(text: String, wakeWord: String = "nova", sensitivity: Int = 1): Boolean =
@@ -95,12 +98,18 @@ class WakeWordListener(
 
         fun matchWakeHit(text: String, wakeWord: String = "nova", sensitivity: Int = 1): WakeHit? {
             val target = wakeWord.trim().lowercase(Locale.ROOT).ifEmpty { "nova" }
-            val regular = matchWake(text, wakeWord, sensitivity)
-            if (regular != null) {
-                val ultronTarget = target == "ultron" || target.startsWith("ultron ")
-                return WakeHit(if (ultronTarget) stripLeadingFillers(regular) else regular, ultronTarget)
+            val level = sensitivity.coerceIn(0, 2)
+            if (target == "ultron" || target.startsWith("ultron ")) {
+                val clean = normalizeUnknowns(text)
+                val regular = matchCustom(clean, target, level)
+                if (regular != null) return WakeHit(stripLeadingFillers(regular), true)
+                val nova = matchNova(clean, level)
+                if (nova != null) return WakeHit(nova, false)
+            } else {
+                val regular = matchWake(text, wakeWord, sensitivity)
+                if (regular != null) return WakeHit(regular, false)
             }
-            val ultronTail = matchUltronWake(text, sensitivity.coerceIn(0, 2)) ?: return null
+            val ultronTail = matchUltronWake(text, level) ?: return null
             return WakeHit(ultronTail, true)
         }
 

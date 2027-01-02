@@ -3,7 +3,7 @@
 Goal: Nova ko reliable personal AI companion + phone agent banane ke liye step-by-step ProMax.
 Constraint: sirf phone (3.7GB RAM, 8 core, ~7.3GB free storage, no PC, no root).
 Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par install + test, phir OTA sync.
-Current: **v2.81 (versionCode 182)** — Nova wake diagnostics + phonetic variants: Health / Problems me `WAKE DEBUG` (grammar on/off, wake word), `WAKE PARTIAL`, `WAKE HEARD` (last Vosk outputs), `WAKE HITS` dikhte hain; grammar me "no va"/"no vah"/"nowa"/"novah"/"nobha" jaise phonetic Nova phrases add, taaki Indian pronunciation par bhi wake match ho.
+Current: **v2.82 (versionCode 183)** — Nova wake hamesha available: custom wake word set hone par bhi "Hey Nova"/"Nova" aur "Hey Ultron" dono kaam karte hain (grammar me Nova + Ultron phrases always included; matcher custom ke baad Nova fallback, Ultron target Nova ko galti se Ultron na samjhe).
 
 ## Shipped (2.37 → 2.71)
 - 2.38: compact tool guide + smart tool loading (speed fix)
@@ -42,6 +42,7 @@ Current: **v2.81 (versionCode 182)** — Nova wake diagnostics + phonetic varian
 - 2.79: Edge RGB light — corner orb ki jagah poori display ke charo side RGB edge light: Nova app open hote hi charo taraf RGB breathing border (WakeEdgeView, root ke top par, touch transparent), "Hey Nova" bolne par violet aur "Hey Ultron" bolne par crimson flash (2.4s, phir wapas in-app RGB), background me wake par full-screen overlay (TYPE_APPLICATION_OVERLAY, fitInsetsTypes=0 + cutout short edges) sirf flash duration ke liye dikhta hai aur baaki time hidden; Settings → Voice & Wake toggle "Edge RGB light"
 - 2.80: Wake word accuracy fix — Vosk model en-US "hey nova"/"ultra" ko galat sunta tha (e.g. "he nor were", "hey i'll drawn"); ab Recognizer grammar-restricted hai (WakeGrammarCore: nova/ultra wake phrases + common Hinglish/English command words + `[unk]`), `[unk]` tokens strip, solo "ultra"/"hey ultra" aur grammar output match; trailing command ke common words query me preserve hote hain; fallback unconstrained agar grammar load fail ho
 - 2.81: Nova wake diagnostics + phonetic variants — Health / Problems me WAKE DEBUG (grammar on/off, saved wake word), WAKE PARTIAL (last partial), WAKE HEARD (last 8 endpoint transcripts), WAKE HITS; grammar me "no va"/"hey no va"/"no vah"/"nowa"/"novah"/"novha"/"nobha"/"nauva" variants + matcher me nobha; taaki Indian pronunciation "Nova" bhi pakda jaye
+- 2.82: Nova wake hamesha available — custom wake word set hone par bhi "Hey Nova"/"Nova" + "Hey Ultron" dono kaam karte hain; grammar me Nova/Ultron phrases always included, matcher custom target check ke baad Nova fallback, ultron-configured target par Nova wake ko Ultron nahi samjha jata
 
 ## Phase 0 — Base mazboot (abhi)
 - [x] Nova 2.59 install + verify; purane APK delete (sirf latest APK rakha, ~400MB free)
