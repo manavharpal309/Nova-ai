@@ -528,6 +528,17 @@ object NovaTools {
         )
         .put(
             function(
+                "live_screen",
+                "Live screen sharing during a live voice session. action=start asks screen capture consent, then streams low-FPS screen frames to you: mode=qa lets you answer questions about the current screen/apps; mode=game streams game frames for live Hinglish game commentary. action=stop ends sharing; action=status shows frames/elapsed. Battery guard lowers FPS and caps duration on low battery, and blocks start at 5% or less. Use for 'screen share karo', 'ye screen dekho', 'live screen Q&A', 'game commentary karo'. Start/stop streaming needs a live voice session.",
+                JSONObject()
+                    .put("action", prop("STRING", "start, stop or status; default start", listOf("start", "stop", "status")))
+                    .put("mode", prop("STRING", "qa (screen Q&A) or game (live game commentary); default qa", listOf("qa", "game")))
+                    .put("duration_seconds", prop("INTEGER", "How long to stream, 5 to 120 (default qa 45, game 60; lower on low battery)"))
+                    .put("fps", prop("INTEGER", "Frames per second, 1 to 5; default about 1 (0.7s game, 1s qa)"))
+            )
+        )
+        .put(
+            function(
                 "set_brightness",
                 "Set the phone screen brightness to a percentage from 0 to 100. Requires Modify system settings permission.",
                 JSONObject().put("percent", prop("NUMBER", "Brightness percentage from 0 to 100")),
@@ -1803,7 +1814,7 @@ object ToolRunner {
         "get_weather", "screen_vision", "translate_screen",
         "translate_text", "get_news", "daily_briefing", "morning_briefing", "routine", "night_review", "weekly_review", "device_health", "expense_agent", "bill_agent", "health_agent", "relationship_agent", "notification_triage",
         "notification_intelligence", "smart_reply", "email_agent", "call_screening", "telegram_discord", "voice_note_transcribe",
-        "web_fetch", "live_rates", "qr_code", "camera_vision",
+        "web_fetch", "live_rates", "qr_code", "camera_vision", "live_screen",
         "agent_task", "agent_control", "swarm", "council", "web_search", "wait",
         "termux_check", "termux_run", "build_apk", "opencode",
         "location", "scan_qr", "screen_time", "send_whatsapp",
@@ -2062,6 +2073,15 @@ object ToolRunner {
                 val result = WhatsAppTool.read(appContext, args)
                 mainHandler.post { callback(result) }
             }
+            "live_screen" -> worker.execute {
+                val action = args.optString("action").trim().lowercase().ifEmpty { "start" }
+                val result = when (action) {
+                    "stop" -> LiveScreenShare.stop(appContext)
+                    "status" -> LiveScreenShare.statusJson()
+                    else -> fail("Live screen share only works during a live voice session. Start a live voice call and say 'screen share karo'.")
+                }
+                mainHandler.post { callback(result) }
+            }
             "camera_vision" -> {
                 val mode = args.optString("mode").trim().lowercase().ifEmpty { "look" }
                 if (mode == "start" || mode == "stop") {
@@ -2267,6 +2287,7 @@ object ToolRunner {
             "calendar" -> CalendarTool.run(context, args)
             "qr_code" -> QrTool.generate(context, args)
             "camera_vision" -> fail("camera_vision must be called asynchronously")
+            "live_screen" -> fail("live_screen must be called asynchronously")
             "agent_task" -> fail("agent_task must be called asynchronously")
             "swarm" -> fail("swarm must be called asynchronously")
             "council" -> fail("council must be called asynchronously")

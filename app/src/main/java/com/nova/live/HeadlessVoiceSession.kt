@@ -357,6 +357,31 @@ class HeadlessVoiceSession(
                         ToolRunner.executeAsync(appContext, name, args) { result -> onResult(result) }
                     }
                 }
+                "live_screen" -> {
+                    val action = args.optString("action").trim().lowercase(Locale.ROOT).ifEmpty { "start" }
+                    when (action) {
+                        "stop" -> onResult(LiveScreenShare.stop(appContext))
+                        "status" -> onResult(LiveScreenShare.statusJson())
+                        else -> {
+                            val mode = LiveScreenCore.normalizeMode(args.optString("mode"))
+                            var announced = false
+                            onResult(
+                                LiveScreenShare.start(
+                                    appContext,
+                                    mode,
+                                    args.optInt("duration_seconds", 0),
+                                    args.optInt("fps", 0)
+                                ) { frame ->
+                                    if (!announced) {
+                                        announced = true
+                                        if (active) session?.sendText(LiveScreenCore.livePrompt(mode))
+                                    }
+                                    if (active) session?.sendVideoFrame(frame)
+                                }
+                            )
+                        }
+                    }
+                }
                 else -> {
                     if (ToolRunner.isAsync(name)) {
                         ToolRunner.executeAsync(appContext, name, args) { result -> onResult(result) }
@@ -470,6 +495,10 @@ class HeadlessVoiceSession(
         maxRunnable = null
         try {
             CameraVision.stop()
+        } catch (_: Throwable) {
+        }
+        try {
+            LiveScreenShare.stop(appContext)
         } catch (_: Throwable) {
         }
         try {

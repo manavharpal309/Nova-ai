@@ -10,7 +10,7 @@ object ToolSelector {
         "clipboard", "share_text",
         "device_info", "device_action", "set_brightness", "volume_exact", "play_media", "navigate",
         "screen_text", "screen_vision", "translate_screen", "translate_text", "convert_units",
-        "tap", "type_text", "swipe", "screenshot", "take_photo", "camera_vision", "list_apps",
+        "tap", "type_text", "swipe", "screenshot", "take_photo", "camera_vision", "live_screen", "list_apps",
         "permission_audit", "phishing_scan", "secure_vault",
         "save_note", "list_notes", "delete_note",
         "get_weather", "web_search", "web_fetch",
@@ -72,6 +72,8 @@ object ToolSelector {
             setOf("pdf_image_toolkit"),
         Regex("""\b(screen record(?:ing)?|record (?:the )?screen|screen recorder)\b""") to setOf("screen_recorder"),
         Regex("""\b(screenshots?|screen shots?|screen capture|capture screen)\b""") to setOf("screenshot_ai"),
+        Regex("""\b(live screen|screen share|screen sharing|game commentary|live commentary|game commentary karo|screen dekhte)\b""") to
+            setOf("live_screen", "camera_vision"),
         Regex("""\b(focus mode|focus automation|do not disturb|dnd|ringer|silent mode|vibrate mode|battery status|battery level|network status|auto[- ]?off timer)\b""") to
             setOf("focus_automation"),
         Regex("""\b(floating bubble|floating button|overlay bubble|screen par bubble|bubble (?:on|off|band|dikhao|chalao))\b""") to

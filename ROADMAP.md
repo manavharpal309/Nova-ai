@@ -3,9 +3,9 @@
 Goal: Nova ko reliable personal AI companion + phone agent banane ke liye step-by-step ProMax.
 Constraint: sirf phone (3.7GB RAM, 8 core, ~7.3GB free storage, no PC, no root).
 Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par install + test, phir OTA sync.
-Current: **v2.86 (versionCode 187)** — WhatsApp pack: `whatsapp_read` se open WhatsApp chat (accessibility) ya recent WhatsApp notifications local TTS se read-aloud, `send_whatsapp_file` se latest gallery photo / kisi bhi file ko WhatsApp par share (share sheet + accessibility se contact select + Send, NovaShareProvider URI, 100MB limit), `whatsapp_call` se contact ko WhatsApp voice/video call (chat khol kar call button auto-tap), aur WhatsApp Business (`com.whatsapp.w4b`) support sab tools me (`business=true`).
+Current: **v2.87 (versionCode 188)** — Live Vision pack: live voice session me `live_screen` tool se MediaProjection screen share — mode=qa low-FPS frames Gemini Live ko stream hote hain (screen Q&A), mode=game game commentary Hinglish prompt ke saath; battery guard (low battery par FPS aadha/teen-guna slow, duration cap, 5% ya kam par block), foreground service notification + Stop, session end par auto-stop.
 
-## Shipped (2.37 → 2.86)
+## Shipped (2.37 → 2.87)
 - 2.38: compact tool guide + smart tool loading (speed fix)
 - 2.39–2.42: Morning Briefing, Routine Scheduler, Night Review, Notification Triage agents
 - 2.43: Communication pack (notification intelligence, smart reply, email agent, call screening, Telegram/Discord, voice note transcriber)
@@ -47,6 +47,7 @@ Current: **v2.86 (versionCode 187)** — WhatsApp pack: `whatsapp_read` se open 
 - 2.84: Owner-only wake + media guard + heavy-task handoff — wake aur live voice dono owner voiceprint par (doosri awaaz/media par block, owner audio buffer flush), Settings toggles, WakeTrace rejects diagnostics; heavy task chat se auto-detect hoke Ultron Overdrive ko delegate (HeavyTaskCore, 120 steps/30 min, delegated prompt + Nova/Ultron dono tools, result notification)
 - 2.85: Notifications & Calls pack — incoming notification read-aloud local TTS (Settings → Auto-Reply card me toggles + TTS test, locked-screen-only mode, app/sender/text format, dedupe, Devanagari par hi-IN voice), caller announce ("Incoming call from <naam>"), call ringing par voice "pick up/uthao/answer" ya "reject/kaat do/decline" se call answer/reject (CallRingState, CallCommandCore, CallAnswerer → TelecomManager + accessibility tap fallback, ANSWER_PHONE_CALLS runtime permission, wake grammar me call phrases)
 - 2.86: WhatsApp pack — `whatsapp_read` (open chat screen text via accessibility ya recent notifications snapshot/history, TTS local speak), `send_whatsapp_file` (latest gallery photo ya path/content URI se attachment, NovaShareProvider + share sheet, accessibility se contact select + Send auto-tap, 100MB cap), `whatsapp_call` (voice/video call button auto-tap from chat, fallback manual instruction), WhatsApp Business w4b support (`business=true`), 3 new tools registered async + ToolPolicy/VoiceGuardian/ToolSelector/Prefs guide
+- 2.87: Live Vision pack — `live_screen` tool (live voice session only): LiveScreenActivity MediaProjection consent + LiveScreenService foreground (`mediaProjection`, Stop action notification) low-FPS screen frames (720px wide, JPEG ~55 quality, 1s QA / 0.7s game) Gemini Live ko `sendVideoFrame` se stream; `mode=qa` screen Q&A prompt, `mode=game` Hinglish game commentary prompt; LiveScreenCore battery guard (<=20% charging off: FPS slow + duration 30s cap, <=10%: 15s, <=5%: block) + resolution scaling; session end par auto-stop; live_screen tool registered + ToolSelector/Prefs guide
 
 ## Phase 0 — Base mazboot (abhi)
 - [x] Nova 2.59 install + verify; purane APK delete (sirf latest APK rakha, ~400MB free)
@@ -87,7 +88,7 @@ Current: **v2.86 (versionCode 187)** — WhatsApp pack: `whatsapp_read` se open 
 
 - [x] 2.85 — Notifications & Calls pack: local TTS + incoming notification/message auto read-aloud (locked-screen-only mode, dedupe, Hindi/English voice); caller name announce + "pick up/reject/uthao/kaat do" voice se call answer/reject (TelecomManager + accessibility fallback). Quiet hours / per-app filter next iteration me.
 - [x] 2.86 — WhatsApp pack: chats read aloud (accessibility/notification parse via `whatsapp_read`), photos/files send (`send_whatsapp_file`), WhatsApp voice/video call trigger (`whatsapp_call`), WhatsApp Business support
-- [ ] 2.87 — Live Vision pack: live screen share Q&A (MediaProjection frames -> Gemini, low FPS + battery guard); live game commentary
+- [x] 2.87 — Live Vision pack: live screen share Q&A (`live_screen mode=qa`, MediaProjection low-FPS frames -> Gemini Live, battery guard); live game commentary (`mode=game`)
 - [ ] 2.88 — Whiteboard teaching: full-screen whiteboard (text/shapes/arrows + TTS narration), study tool se route
 - [ ] 2.89 — Document studio: Word/Excel/PowerPoint/resume creation + Hindi PDF (Termux python-docx/openpyxl/python-pptx/reportlab, pure-Kotlin fallback)
 - [ ] 2.90 — Social + deploy + watchlist: Instagram/Facebook post (share-intent prefill, accessibility auto-post optional); Vercel deploy via Termux/REST (Ultron dev tool); stock/crypto watchlist + alerts

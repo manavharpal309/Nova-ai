@@ -500,6 +500,33 @@ class MainActivity : Activity() {
                     }
                 }
             }
+            "live_screen" -> {
+                val action = call.args.optString("action").trim().lowercase().ifEmpty { "start" }
+                when (action) {
+                    "stop" -> onResult(LiveScreenShare.stop(this))
+                    "status" -> onResult(LiveScreenShare.statusJson())
+                    else -> {
+                        val mode = LiveScreenCore.normalizeMode(call.args.optString("mode"))
+                        var announced = false
+                        val res = LiveScreenShare.start(
+                            this,
+                            mode,
+                            call.args.optInt("duration_seconds", 0),
+                            call.args.optInt("fps", 0)
+                        ) { frame ->
+                            if (!announced) {
+                                announced = true
+                                session?.sendText(LiveScreenCore.livePrompt(mode))
+                            }
+                            session?.sendVideoFrame(frame)
+                        }
+                        if (res.optBoolean("ok") && !res.optBoolean("already")) {
+                            main.post { toast("Screen share permission allow karo") }
+                        }
+                        onResult(res)
+                    }
+                }
+            }
             else -> {
                 if (ToolRunner.isAsync(call.name)) {
                     ToolRunner.executeAsync(this, call.name, call.args) { result ->
@@ -883,6 +910,10 @@ class MainActivity : Activity() {
         main.removeCallbacksAndMessages(null)
         if (::scanPage.isInitialized) scanPage.onDestroy()
         CameraVision.stop()
+        try {
+            LiveScreenShare.stop(this)
+        } catch (_: Throwable) {
+        }
         session?.disconnect()
         session = null
         VoiceGuardian.endLiveSession()
@@ -3242,6 +3273,10 @@ class MainActivity : Activity() {
         sessionToolQuery = null
         recoverScheduled = false
         CameraVision.stop()
+        try {
+            LiveScreenShare.stop(this)
+        } catch (_: Throwable) {
+        }
         session?.disconnect()
         session = null
         VoiceGuardian.endLiveSession()
