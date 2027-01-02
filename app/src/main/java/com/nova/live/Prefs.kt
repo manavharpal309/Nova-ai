@@ -17,6 +17,8 @@ object Prefs {
     const val KEY_WAKE_SENSITIVITY = "wake_sensitivity"
     const val KEY_WAKE_BATTERY_SAVER = "wake_battery_saver"
     const val KEY_WAKE_ORB = "wake_corner_orb"
+    const val KEY_WAKE_OWNER_ONLY = "owner_only_voice"
+    const val KEY_WAKE_MEDIA_GUARD = "wake_media_guard"
     const val KEY_BARGE_IN = "barge_in"
     const val KEY_AGENT_MAX_STEPS = "agent_max_steps"
     const val KEY_AGENT_TIME_BUDGET = "agent_time_budget"
@@ -404,6 +406,12 @@ object Prefs {
 
     fun wakeOrb(ctx: Context): Boolean =
         get(ctx).getBoolean(KEY_WAKE_ORB, true)
+
+    fun ownerOnlyVoice(ctx: Context): Boolean =
+        get(ctx).getBoolean(KEY_WAKE_OWNER_ONLY, true)
+
+    fun wakeMediaGuard(ctx: Context): Boolean =
+        get(ctx).getBoolean(KEY_WAKE_MEDIA_GUARD, true)
 
     fun bargeInEnabled(ctx: Context): Boolean =
         get(ctx).getBoolean(KEY_BARGE_IN, true)

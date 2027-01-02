@@ -229,6 +229,7 @@ class VoiceGuardianActivity : Activity() {
                 setOnClickListener {
                     if (recording) return@setOnClickListener
                     VoiceGuardian.setSensitivity(this@VoiceGuardianActivity, value)
+                    if (!recording && NovaWakeService.running) NovaWakeService.restart(this@VoiceGuardianActivity)
                     toast("Sensitivity: ${VoiceGuardian.sensitivityName(value)}")
                     refreshUi()
                 }
@@ -487,19 +488,20 @@ class VoiceGuardianActivity : Activity() {
         } else {
             VoiceGuardian.enrollSample(this, pcm)
         }
-        finishMicHold()
         if (result == null) {
+            finishMicHold()
             toast("Recording fail — mic busy ho sakta hai. Dobara try karo.")
         } else {
             toast(result.message)
             if (result.ok && result.count >= VoiceGuardian.MIN_SAMPLES && !Prefs.voiceGuardianEnabled(this)) {
                 val err = VoiceGuardian.setEnabled(this, true)
                 if (err == null) {
-                    toast("Voice Guardian ON ho gaya — live voice me sensitive tools owner awaaz par chalenge.")
+                    toast("Voice Guardian ON ho gaya — wake aur live voice dono owner awaaz par chalenge.")
                 } else {
                     toast(err)
                 }
             }
+            finishMicHold()
         }
         refreshUi()
     }
@@ -515,7 +517,7 @@ class VoiceGuardianActivity : Activity() {
                 checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             ) {
                 try {
-                    if (NovaWakeService.running) NovaWakeService.resume(this)
+                    if (NovaWakeService.running) NovaWakeService.restart(this)
                     else NovaWakeService.start(this)
                 } catch (_: Throwable) {
                 }
@@ -539,6 +541,7 @@ class VoiceGuardianActivity : Activity() {
                 toast("Voice Guardian ON — live voice me owner verify hone par sensitive tools chalenge")
             }
         }
+        if (!recording && NovaWakeService.running) NovaWakeService.restart(this)
         refreshUi()
     }
 
@@ -552,6 +555,7 @@ class VoiceGuardianActivity : Activity() {
             .setMessage("Saved voiceprint delete ho jayega aur Voice Guardian + Away Mode OFF ho jayenge.")
             .setPositiveButton("Hatao") { _, _ ->
                 VoiceGuardian.removeProfile(this)
+                if (NovaWakeService.running) NovaWakeService.restart(this)
                 toast("Voiceprint hata diya — Voice Guardian OFF")
                 refreshUi()
             }

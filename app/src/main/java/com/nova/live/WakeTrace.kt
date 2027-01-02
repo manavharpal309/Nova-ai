@@ -4,6 +4,7 @@ object WakeTrace {
     private val lock = Any()
     private val finals = ArrayDeque<String>()
     private val hits = ArrayDeque<String>()
+    private val rejects = ArrayDeque<String>()
 
     @Volatile
     var grammarUsed: Boolean? = null
@@ -41,9 +42,18 @@ object WakeTrace {
         }
     }
 
+    fun reject(reason: String, detail: String) {
+        synchronized(lock) {
+            rejects.addLast(reason.take(24) + " " + detail.take(120))
+            while (rejects.size > 4) rejects.removeFirst()
+        }
+    }
+
     fun finalsSummary(): String = synchronized(lock) { finals.joinToString(" | ") }
 
     fun hitsSummary(): String = synchronized(lock) { hits.joinToString(" | ") }
+
+    fun rejectsSummary(): String = synchronized(lock) { rejects.joinToString(" | ") }
 
     fun clear() {
         grammarUsed = null
@@ -52,6 +62,7 @@ object WakeTrace {
         synchronized(lock) {
             finals.clear()
             hits.clear()
+            rejects.clear()
         }
     }
 }

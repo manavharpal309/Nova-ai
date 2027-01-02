@@ -69,6 +69,8 @@ object SettingsSearchCore {
         entry("custom-wake-word", "Custom Wake Word", "Nova ko kis naam se bulaoge (default Nova) — offline local wake model", "voice", "wake word custom bulao naam jadoo nova"),
         entry("wake-sensitivity", "Wake Sensitivity", "Low, Normal ya High wake sensitivity", "voice", "wake sensitivity low normal high"),
         entry("wake-battery-saver", "Wake battery saver on", "Lambe silence me wake decoder pause karke battery bachao", "voice", "wake battery saver background battery"),
+        entry("wake-owner-only", "Sirf owner ki awaaz par wake", "Doosre logon ki awaaz par wake block karo (Voice Guardian voiceprint chahiye)", "voice", "owner awaaz voiceprint wake doosre log guardian"),
+        entry("wake-media-guard", "Media chalte waqt wake pause", "YouTube, video ya gaana chalte waqt wake word pause rakho", "voice", "media youtube video gaana music wake pause"),
         entry("voice-settings", "Voice settings", "Voice aur language chuno", "voice", "voice settings language bhasha awaaz"),
         entry("wake-word-settings", "Wake word settings", "Nova ko bulaane par sunna shuru kare", "voice", "wake word settings"),
         entry("mic-permission", "Mic permission", "Voice aur wake word sunne ke liye microphone permission", "voice", "mic microphone permission voice"),

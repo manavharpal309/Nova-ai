@@ -1330,6 +1330,18 @@ class SettingsUi(private val activity: MainActivity, private val host: SettingsH
             true
         ) { if (NovaWakeService.running) NovaWakeService.restart(activity) })
         wake.addView(toggle(
+            "Sirf owner ki awaaz par wake",
+            "Doosre logon ki awaaz par Nova wake nahi hogi. Voice Guardian me apni awaaz ke 3-5 samples save hone chahiye; bina samples ke ye setting kaam nahi karegi.",
+            Prefs.KEY_WAKE_OWNER_ONLY,
+            true
+        ) { if (NovaWakeService.running) NovaWakeService.restart(activity) })
+        wake.addView(toggle(
+            "Media chalte waqt wake pause",
+            "YouTube, video ya gaana chalte waqt wake word sunna pause rehta hai — 1.2 second silence ke baad wapas chalu.",
+            Prefs.KEY_WAKE_MEDIA_GUARD,
+            true
+        ) { if (NovaWakeService.running) NovaWakeService.restart(activity) })
+        wake.addView(toggle(
             "Edge RGB light",
             "Nova khulne par display ke charo taraf RGB light dikhegi. \"Hey Nova\" bolne par violet aur \"Hey Ultron\" bolne par crimson flash hoga; baaki time ye hidden rehti hai. Display over other apps permission chahiye.",
             Prefs.KEY_WAKE_ORB,

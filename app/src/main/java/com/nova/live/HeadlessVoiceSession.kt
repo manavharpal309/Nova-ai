@@ -92,7 +92,9 @@ class HeadlessVoiceSession(
         recoverScheduled = false
         sessionReady = false
         playing = false
-        VoiceGuardian.beginLiveSession(appContext, true)
+        VoiceGuardian.beginLiveSession(appContext, true) { blocked ->
+            main.post { audio?.setOutputBlocked(blocked) }
+        }
         enterCallAudio()
         callback.onStatus("Connect ho rahi hu…", false)
         connect(null)
@@ -250,8 +252,8 @@ class HeadlessVoiceSession(
         audio?.let { return it }
         val engine = AudioEngine(
             onMicChunk = { chunk ->
-                VoiceGuardian.feedLiveChunk(appContext, chunk)
-                if (active) session?.sendAudio(chunk)
+                val out = VoiceGuardian.feedLiveChunk(appContext, chunk)
+                if (active) session?.sendAudio(out)
             },
             onMicLevel = {},
             onPlayLevel = {},

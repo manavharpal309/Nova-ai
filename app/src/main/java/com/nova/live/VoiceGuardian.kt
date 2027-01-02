@@ -69,13 +69,18 @@ object VoiceGuardian {
     private val liveLock = Any()
     private var liveSessionActive = false
     private var liveVoiceMode = false
-    private var liveAnalyzer: StreamingVoiceAnalyzer? = null
+    private var liveGate: LiveOwnerGate? = null
+    private var liveBlockListener: ((Boolean) -> Unit)? = null
     private var liveLastLabel = "none"
     private var liveLastSim = -1f
     private var liveLastAt = 0L
     private var liveLastOwnerAt = 0L
     @Volatile
     private var liveAssistantSpeaking = false
+    @Volatile
+    private var liveMediaActive = false
+    @Volatile
+    private var liveMediaNextAt = 0L
 
     fun micGranted(ctx: Context): Boolean =
         ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -219,7 +224,7 @@ object VoiceGuardian {
     fun setSensitivity(ctx: Context, value: Int) {
         Prefs.get(ctx).edit().putInt(Prefs.KEY_VOICE_GUARDIAN_SENSITIVITY, value.coerceIn(0, 2)).apply()
         synchronized(liveLock) {
-            liveAnalyzer?.updateProfile(
+            liveGate?.updateProfile(
                 profile(ctx)?.embeddings ?: emptyList(),
                 effectiveThreshold(ctx) ?: VoiceprintCore.SINGLE_BASE_THRESHOLD
             )
@@ -251,8 +256,14 @@ object VoiceGuardian {
 
     // ---------- Live voice session verification ----------
 
-    fun beginLiveSession(ctx: Context, voiceMode: Boolean) {
+    fun beginLiveSession(
+        ctx: Context,
+        voiceMode: Boolean,
+        onBlocked: ((Boolean) -> Unit)? = null
+    ) {
         liveAssistantSpeaking = false
+        liveMediaActive = false
+        liveMediaNextAt = 0L
         synchronized(liveLock) {
             liveSessionActive = true
             liveVoiceMode = voiceMode
@@ -260,12 +271,17 @@ object VoiceGuardian {
             liveLastSim = -1f
             liveLastAt = 0L
             liveLastOwnerAt = 0L
-            val p = if (voiceMode && Prefs.voiceGuardianEnabled(ctx)) profile(ctx) else null
+            liveBlockListener = if (voiceMode) onBlocked else null
+            val p = if (voiceMode) profile(ctx) else null
+            val guardianOn = voiceMode && p != null && p.ready &&
+                Prefs.voiceGuardianEnabled(ctx)
             val threshold = effectiveThreshold(ctx, p)
-            liveAnalyzer = if (p != null && threshold != null) {
-                StreamingVoiceAnalyzer(p.embeddings, threshold) { owner, sim ->
-                    onLiveVerdict(owner, sim)
-                }
+            liveGate = if (guardianOn && p != null && threshold != null) {
+                LiveOwnerGate(
+                    ownerOnly = Prefs.ownerOnlyVoice(ctx),
+                    enrolled = p.embeddings,
+                    threshold = threshold
+                ) { owner, sim -> onLiveVerdict(owner, sim) }
             } else {
                 null
             }
@@ -275,7 +291,8 @@ object VoiceGuardian {
     fun endLiveSession() {
         liveAssistantSpeaking = false
         synchronized(liveLock) {
-            liveAnalyzer = null
+            liveGate = null
+            liveBlockListener = null
             liveSessionActive = false
             liveVoiceMode = false
         }
@@ -285,18 +302,50 @@ object VoiceGuardian {
         if (liveAssistantSpeaking == speaking) return
         liveAssistantSpeaking = speaking
         synchronized(liveLock) {
-            liveAnalyzer?.reset()
+            liveGate?.setAssistantSpeaking(speaking)
         }
     }
 
-    fun feedLiveChunk(ctx: Context, pcm: ByteArray) {
-        if (liveAssistantSpeaking) return
-        if (isMediaPlaying(ctx)) {
-            synchronized(liveLock) { liveAnalyzer?.reset() }
-            return
+    private fun liveMediaPlaying(ctx: Context): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (now >= liveMediaNextAt) {
+            liveMediaNextAt = now + 300L
+            liveMediaActive = isMediaPlaying(ctx)
         }
-        val analyzer = synchronized(liveLock) { liveAnalyzer } ?: return
-        analyzer.pushPcm(pcm)
+        return liveMediaActive
+    }
+
+    /**
+     * Feeds a mic chunk into the live owner gate and returns the PCM that may
+     * be sent to Gemini: the original chunk, silence while blocked/media is
+     * playing, or buffered owner audio once the owner starts speaking again.
+     */
+    fun feedLiveChunk(ctx: Context, pcm: ByteArray): ByteArray {
+        if (pcm.isEmpty()) return pcm
+        val media = liveMediaPlaying(ctx)
+        val gate: LiveOwnerGate?
+        val listener: ((Boolean) -> Unit)?
+        synchronized(liveLock) {
+            gate = liveGate
+            listener = liveBlockListener
+        }
+        if (gate == null) {
+            return if (media) ByteArray(pcm.size) else pcm
+        }
+        if (liveAssistantSpeaking && !media) {
+            return if (gate.isBlocked) ByteArray(pcm.size) else pcm
+        }
+        val out: LiveOwnerGate.Output
+        synchronized(liveLock) {
+            out = gate.process(pcm, media)
+        }
+        if (out.blockedChanged) {
+            try {
+                listener?.invoke(out.blocked)
+            } catch (_: Throwable) {
+            }
+        }
+        return out.pcm
     }
 
     private fun onLiveVerdict(owner: Boolean, similarity: Float) {

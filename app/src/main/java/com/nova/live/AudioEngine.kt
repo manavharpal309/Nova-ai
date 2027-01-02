@@ -69,6 +69,8 @@ class AudioEngine(
     @Volatile
     private var noiseGuard = true
     @Volatile
+    private var outputBlocked = false
+    @Volatile
     private var suppressor: NoiseSuppressor? = null
     private var gate = VoiceGateCore.State()
     private var recordThread: Thread? = null
@@ -83,6 +85,7 @@ class AudioEngine(
 
     fun start() {
         if (!running.compareAndSet(false, true)) return
+        outputBlocked = false
         gateUntil = 0L
         bargeHoldUntil = 0L
         gate = VoiceGateCore.State()
@@ -92,6 +95,7 @@ class AudioEngine(
 
     fun stop() {
         if (!running.compareAndSet(true, false)) return
+        outputBlocked = false
         gateUntil = 0L
         bargeHoldUntil = 0L
         flushEpoch++
@@ -126,6 +130,7 @@ class AudioEngine(
 
     fun queuePcm(pcm: ByteArray) {
         if (pcm.size < 2) return
+        if (outputBlocked) return
         if (speaking.compareAndSet(false, true)) {
             speakingSince = SystemClock.elapsedRealtime()
             bargeFrames = 0
@@ -183,6 +188,17 @@ class AudioEngine(
         playQueue.clear()
         markSpeakingEnded(INTERRUPT_TAIL_MS)
         flushTrack()
+    }
+
+    fun setOutputBlocked(value: Boolean) {
+        if (outputBlocked == value) return
+        outputBlocked = value
+        if (value) {
+            flushEpoch++
+            playQueue.clear()
+            markSpeakingEnded(0L)
+            flushTrack()
+        }
     }
 
     private fun markSpeakingEnded(tailMs: Long = ECHO_TAIL_MS) {

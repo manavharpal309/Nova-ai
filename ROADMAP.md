@@ -3,9 +3,9 @@
 Goal: Nova ko reliable personal AI companion + phone agent banane ke liye step-by-step ProMax.
 Constraint: sirf phone (3.7GB RAM, 8 core, ~7.3GB free storage, no PC, no root).
 Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par install + test, phir OTA sync.
-Current: **v2.83 (versionCode 184)** — Background headless voice session + wake false-trigger fix: "Hey Nova"/"Hey Ultron" ab app khole bina background me voice session chalu karti hai (same foreground service; notification "Nova sun rahi hai"/"Nova bol rahi hai" + "Band karo"; idle par auto-stop; CONFIRM tools background me deny), aur solo wake ab Vosk endpoint + minimum mic energy ke baad hi fire hota hai taaki bina bole baar-baar activate na ho.
+Current: **v2.84 (versionCode 185)** — Owner-only wake + media guard: "Sirf owner ki awaaz par wake" (Voice Guardian voiceprint) aur media (YouTube/video/gaana) chalte waqt wake pause; live voice session me owner-voice gate (doosri awaaz/media par Gemini uplink block + audio output block, owner wapas bolne par buffered audio flush); heavy/complex task chat se auto-detect hoke Ultron Overdrive ko handoff (120 steps / 30 min, delegated mission me Nova + Ultron dono tools).
 
-## Shipped (2.37 → 2.71)
+## Shipped (2.37 → 2.84)
 - 2.38: compact tool guide + smart tool loading (speed fix)
 - 2.39–2.42: Morning Briefing, Routine Scheduler, Night Review, Notification Triage agents
 - 2.43: Communication pack (notification intelligence, smart reply, email agent, call screening, Telegram/Discord, voice note transcriber)
@@ -44,6 +44,7 @@ Current: **v2.83 (versionCode 184)** — Background headless voice session + wak
 - 2.81: Nova wake diagnostics + phonetic variants — Health / Problems me WAKE DEBUG (grammar on/off, saved wake word), WAKE PARTIAL (last partial), WAKE HEARD (last 8 endpoint transcripts), WAKE HITS; grammar me "no va"/"hey no va"/"no vah"/"nowa"/"novah"/"novha"/"nobha"/"nauva" variants + matcher me nobha; taaki Indian pronunciation "Nova" bhi pakda jaye
 - 2.82: Nova wake hamesha available — custom wake word set hone par bhi "Hey Nova"/"Nova" + "Hey Ultron" dono kaam karte hain; grammar me Nova/Ultron phrases always included, matcher custom target check ke baad Nova fallback, ultron-configured target par Nova wake ko Ultron nahi samjha jata
 - 2.83: Background headless voice session + wake false-trigger fix — "Hey Nova"/"Hey Ultron" ab app screen khole bina background me voice session start karte hain (NovaWakeService ke andar HeadlessVoiceSession; notification "Nova sun rahi hai"/"Nova bol rahi hai" + "Band karo"; idle auto-stop; CONFIRM tools background me deny), aur solo wake ab Vosk endpoint + minimum mic energy ke baad hi fire hota hai (transient partials se false activation band)
+- 2.84: Owner-only wake + media guard + heavy-task handoff — wake aur live voice dono owner voiceprint par (doosri awaaz/media par block, owner audio buffer flush), Settings toggles, WakeTrace rejects diagnostics; heavy task chat se auto-detect hoke Ultron Overdrive ko delegate (HeavyTaskCore, 120 steps/30 min, delegated prompt + Nova/Ultron dono tools, result notification)
 
 ## Phase 0 — Base mazboot (abhi)
 - [x] Nova 2.59 install + verify; purane APK delete (sirf latest APK rakha, ~400MB free)
@@ -79,6 +80,17 @@ Current: **v2.83 (versionCode 184)** — Background headless voice session + wak
 - [x] UX: themes (Clay/Glass), onboarding, permission wizard, Hinglish copy consistency
 - [x] Security/privacy audit (keys, logs) — 2.67
 - [x] Unit tests + on-device smoke checklist; har release 2.37+ OTA
+
+## Maya gap features plan (Android-only, phone-only)
+
+- [ ] 2.85 — Notifications & Calls pack: local TTS + incoming notification/message auto read-aloud (app filters, quiet hours); caller name announce + "pick up/reject" voice se call answer/reject (CallScreening + accessibility fallback)
+- [ ] 2.86 — WhatsApp pack: chats read aloud (accessibility/notification parse), photos/files send, WhatsApp voice/video call trigger, WhatsApp Business support
+- [ ] 2.87 — Live Vision pack: live screen share Q&A (MediaProjection frames -> Gemini, low FPS + battery guard); live game commentary
+- [ ] 2.88 — Whiteboard teaching: full-screen whiteboard (text/shapes/arrows + TTS narration), study tool se route
+- [ ] 2.89 — Document studio: Word/Excel/PowerPoint/resume creation + Hindi PDF (Termux python-docx/openpyxl/python-pptx/reportlab, pure-Kotlin fallback)
+- [ ] 2.90 — Social + deploy + watchlist: Instagram/Facebook post (share-intent prefill, accessibility auto-post optional); Vercel deploy via Termux/REST (Ultron dev tool); stock/crypto watchlist + alerts
+- [ ] 2.91 — Live wallpaper characters: WallpaperService 3D/2D avatar, low-RAM fallback, character picker
+- Note: heavy tasks (coding/deploy/live vision in Ultron) Nova se Ultron Overdrive ko delegate; builds/tests GitHub Actions par (phone par gradle build nahi).
 
 ## Phone-only tips
 - Heavy build se pehle background apps band + phone restart

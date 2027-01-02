@@ -409,11 +409,24 @@ class NovaWakeService : Service() {
             }
         )
         listener = l
+        val ownerProfile = VoiceGuardian.profile(this)
+        val ownerOn = Prefs.ownerOnlyVoice(this) && VoiceGuardian.enabled(this) &&
+            ownerProfile != null
+        val ownerThreshold = if (ownerOn) {
+            VoiceGuardian.effectiveThreshold(this, ownerProfile)
+        } else {
+            null
+        }
+        val ownerOnly = ownerOn && ownerThreshold != null
         l.start(
             WakeModelStore.modelDir(this),
             Prefs.wakeWord(this),
             Prefs.wakeSensitivity(this),
-            Prefs.wakeBatterySaver(this)
+            Prefs.wakeBatterySaver(this),
+            ownerProfile = if (ownerOnly) ownerProfile!!.embeddings else emptyList(),
+            ownerThreshold = ownerThreshold,
+            ownerOnly = ownerOnly,
+            mediaGuard = Prefs.wakeMediaGuard(this)
         )
     }
 

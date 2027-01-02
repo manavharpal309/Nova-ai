@@ -3131,7 +3131,9 @@ class MainActivity : Activity() {
 
     private fun startSession(voiceMode: Boolean, initialQuery: String? = null) {
         chatOnly = !voiceMode
-        VoiceGuardian.beginLiveSession(this, voiceMode)
+        VoiceGuardian.beginLiveSession(this, voiceMode) { blocked ->
+            main.post { audio?.setOutputBlocked(blocked) }
+        }
         wakeQuery = if (voiceMode) initialQuery?.trim()?.takeIf { it.isNotEmpty() } else null
         sessionToolQuery = initialQuery?.trim()?.takeIf { it.isNotEmpty() }
         userWantsSession = true
@@ -3183,8 +3185,8 @@ class MainActivity : Activity() {
         audio?.let { return it }
         val engine = AudioEngine(
             onMicChunk = { chunk ->
-                VoiceGuardian.feedLiveChunk(this@MainActivity, chunk)
-                session?.sendAudio(chunk)
+                val out = VoiceGuardian.feedLiveChunk(this@MainActivity, chunk)
+                session?.sendAudio(out)
             },
             onMicLevel = { orb.micLevel = it },
             onPlayLevel = { orb.voiceLevel = it },
@@ -3821,6 +3823,22 @@ class MainActivity : Activity() {
         ).also { it.setDropDownViewResource(R.layout.spinner_dropdown) }
         wakeSensitivitySpinner.setSelection(Prefs.wakeSensitivity(this@MainActivity))
         wakeCard.addView(wakeSensitivitySpinner)
+        val wakeOwnerSwitch = Switch(this).apply {
+            isChecked = Prefs.ownerOnlyVoice(this@MainActivity)
+            text = "Sirf owner ki awaaz par wake (Voice Guardian samples chahiye)"
+            setTextColor(Clean.TEXT)
+            textSize = 13f
+            setPadding(0, dp(6), 0, dp(2))
+        }
+        wakeCard.addView(wakeOwnerSwitch)
+        val wakeMediaSwitch = Switch(this).apply {
+            isChecked = Prefs.wakeMediaGuard(this@MainActivity)
+            text = "Media chalte waqt wake pause (YouTube/video/gaana)"
+            setTextColor(Clean.TEXT)
+            textSize = 13f
+            setPadding(0, dp(2), 0, dp(4))
+        }
+        wakeCard.addView(wakeMediaSwitch)
 
         val assistantCard = addSection(
             "DEFAULT DIGITAL ASSISTANT",
@@ -4260,6 +4278,8 @@ class MainActivity : Activity() {
                 val wakeOn = wakeSwitch.isChecked
                 val wakeWordValue = wakeWordInput.text.toString().trim().ifEmpty { "Nova" }
                 val wakeSensitivity = wakeSensitivitySpinner.selectedItemPosition
+                val wakeOwnerOnly = wakeOwnerSwitch.isChecked
+                val wakeMediaGuard = wakeMediaSwitch.isChecked
                 val bargeIn = bargeSwitch.isChecked
                 val agentSteps = stepsOptions[stepsSpinner.selectedItemPosition
                     .coerceIn(0, stepsOptions.size - 1)]
@@ -4289,6 +4309,8 @@ class MainActivity : Activity() {
                     .putBoolean(Prefs.KEY_WAKE, wakeOn)
                     .putString(Prefs.KEY_WAKE_WORD, wakeWordValue)
                     .putInt(Prefs.KEY_WAKE_SENSITIVITY, wakeSensitivity)
+                    .putBoolean(Prefs.KEY_WAKE_OWNER_ONLY, wakeOwnerOnly)
+                    .putBoolean(Prefs.KEY_WAKE_MEDIA_GUARD, wakeMediaGuard)
                     .putBoolean(Prefs.KEY_BARGE_IN, bargeIn)
                     .putInt(Prefs.KEY_AGENT_MAX_STEPS, agentSteps)
                     .putInt(Prefs.KEY_AGENT_TIME_BUDGET, agentTime)
@@ -4402,6 +4424,8 @@ class MainActivity : Activity() {
             if (finals.isNotBlank()) appendLine("WAKE HEARD: $finals")
             val hits = WakeTrace.hitsSummary()
             if (hits.isNotBlank()) appendLine("WAKE HITS: $hits")
+            val rejects = WakeTrace.rejectsSummary()
+            if (rejects.isNotBlank()) appendLine("WAKE REJECTS: $rejects")
             appendLine(
                 "SESSION: " + when {
                     !userWantsSession -> "off"

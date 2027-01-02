@@ -94,6 +94,12 @@ object AgentEngine {
             "Write subtask titles in the user's language (Hindi, Hinglish or English). " +
             "Reply ONLY with valid JSON, no markdown and no extra text: {\"plan\":[\"subtask 1\",\"subtask 2\"],\"clarify\":[]}"
 
+    private const val DELEGATED_PLANNING_SYSTEM =
+        "You are Ultron's heavy-task planner taking over a complex task from Nova. Break the objective into 3 to 8 concrete, ordered subtasks that an autonomous phone agent can execute with Ultron power tools and Nova tools when needed. " +
+            "Never ask the user questions: make sensible assumptions and proceed. Focus on completing the whole goal end-to-end, not just starting it. " +
+            "Write subtask titles in the user's language (Hindi, Hinglish or English). " +
+            "Reply ONLY with valid JSON, no markdown and no extra text: {\"plan\":[\"subtask 1\",\"subtask 2\"],\"clarify\":[]}"
+
     private const val VERIFY_SYSTEM =
         "You are Nova's internal self-verification module. " +
             "Your job is to independently check whether the original goal was truly and fully completed, using the provided read-only tools when needed. " +
@@ -185,6 +191,11 @@ object AgentEngine {
 
     fun run(context: Context, p: Params): JSONObject {
         val appCtx = context.applicationContext
+        if (p.source == "chat" && !p.overdrive && !p.resume && p.answers.isBlank() &&
+            HeavyTaskCore.isHeavy(p.goal, p.maxSteps ?: 0)
+        ) {
+            return UltronMission.delegate(appCtx, p.goal, p.maxSteps ?: 0)
+        }
         val apiKey = Prefs.apiKey(appCtx)
         if (!LlmRouter.hasAnyProvider(appCtx)) {
             return failJson("Koi LLM API key set nahi hai. Nova Settings me Gemini, DeepSeek ya OpenRouter key daalo.")
@@ -277,6 +288,7 @@ object AgentEngine {
         var verifyAttempts = cp?.optInt("verifyAttempts", 0) ?: 0
         var clarifyQuestions: JSONArray? = cp?.optJSONArray("clarifyQuestions")?.let { deepCopyArray(it) }
         val source = cp?.optString("source").orEmpty().ifBlank { p.source }
+        val delegated = source == "ultron_delegated"
         val cpState = cp?.optString("state").orEmpty()
 
         val maxStepsCap = if (p.overdrive) 120 else 50
@@ -292,7 +304,7 @@ object AgentEngine {
             MemoryStore.promptBlock(ctx, goal),
             memoryBlock(ctx)
         ).filter { it.isNotBlank() }.joinToString("\n\n")
-        var agentDecls = agentDeclarations(goal)
+        var agentDecls = agentDeclarations(goal, p.overdrive)
         val verifyDecls = verifyDeclarations()
 
         runningGoal = goal
@@ -424,8 +436,12 @@ object AgentEngine {
                 "$goal\n\nUser's answers to clarifying questions:\n$persistedAnswers"
             }
             apiCalls++
-            val planningSys = (if (p.overdrive) OVERDRIVE_PLANNING_SYSTEM else PLANNING_SYSTEM) +
-                if (memoryText.isNotBlank()) "\n\n$memoryText" else ""
+            val planningBase = when {
+                p.overdrive && delegated -> DELEGATED_PLANNING_SYSTEM
+                p.overdrive -> OVERDRIVE_PLANNING_SYSTEM
+                else -> PLANNING_SYSTEM
+            }
+            val planningSys = planningBase + if (memoryText.isNotBlank()) "\n\n$memoryText" else ""
             val planningContents = JSONArray().put(
                 JSONObject().put("role", "user").put(
                     "parts",
@@ -485,7 +501,7 @@ object AgentEngine {
             saveCp("running")
         }
 
-        agentDecls = agentDeclarations(goal + "\n" + planText(plan))
+        agentDecls = agentDeclarations(goal + "\n" + planText(plan), p.overdrive)
 
         var finalText = ""
         var stopReason = ""
@@ -518,7 +534,7 @@ object AgentEngine {
 
                 runningStep = sessionSteps
                 runningMaxSteps = sessionMaxSteps
-                val system = agentSystem(goal, plan, memoryText, p.overdrive)
+                val system = agentSystem(goal, plan, memoryText, p.overdrive, delegated)
                 val out = LlmRouter.generate(
                     ctx,
                     contents,
@@ -1026,7 +1042,7 @@ object AgentEngine {
         args: JSONObject,
         token: CancelToken
     ): JSONObject {
-        if (name == "agent_task" || name == "agent_control" || name == "update_plan") {
+        if (name == "agent_task" || name == "agent_control" || name == "ultron_task" || name == "update_plan") {
             return failJson("Tool '$name' cannot be used here.")
         }
         return try {
@@ -1062,17 +1078,31 @@ object AgentEngine {
         }
     }
 
-    private fun agentDeclarations(query: String): JSONArray {
+    private fun agentDeclarations(query: String, includeMission: Boolean = false): JSONArray {
         val all = NovaTools.declarationsFor(query)
         val out = JSONArray()
+        var hasMission = false
         for (i in 0 until all.length()) {
             val decl = all.optJSONObject(i) ?: continue
             val name = decl.optString("name")
-            if (name == "agent_task" || name == "agent_control") continue
+            if (name == "agent_task" || name == "agent_control" || name == "ultron_task") continue
+            if (name == "mission") hasMission = true
             out.put(decl)
+        }
+        if (includeMission && !hasMission) {
+            declarationByName("mission")?.let { out.put(it) }
         }
         out.put(updatePlanDeclaration())
         return out
+    }
+
+    private fun declarationByName(name: String): JSONObject? {
+        val all = NovaTools.declarations()
+        for (i in 0 until all.length()) {
+            val decl = all.optJSONObject(i) ?: continue
+            if (decl.optString("name") == name) return decl
+        }
+        return null
     }
 
     private fun verifyDeclarations(): JSONArray {
@@ -1108,7 +1138,13 @@ object AgentEngine {
             )
     }
 
-    private fun agentSystem(goal: String, plan: JSONArray, memoryText: String, overdrive: Boolean = false): String = buildString {
+    private fun agentSystem(
+        goal: String,
+        plan: JSONArray,
+        memoryText: String,
+        overdrive: Boolean = false,
+        delegated: Boolean = false
+    ): String = buildString {
         append(NovaApp.appContext?.let { Prefs.personaPrompt(it) } ?: Prefs.PERSONA)
             .append("\n\n").append(Prefs.toolGuide(NovaApp.appContext))
         append(
@@ -1119,17 +1155,27 @@ object AgentEngine {
                 "After each tool result, read it carefully and adjust your plan if something fails; try an alternative tool or approach instead of repeating the same failing call. " +
                 "Use update_plan when a plan step is done, skipped or failed. " +
                 "Before claiming success, self-verify: if the task changed the phone, check the result with read-only tools like screen_text, screen_vision, screenshot, list_notes, read_notifications or device_info. " +
-                "Never call agent_task or agent_control inside agent mode. " +
+                "Never call agent_task, agent_control or ultron_task inside agent mode. " +
                 "When the goal is fully done, stop calling tools and reply with a short final summary in the user's language (Hindi, Hinglish or English) saying what you did and the result."
         )
         if (overdrive) {
-            append(
-                "\n\nULTRON OVERDRIVE MISSION ACTIVE: You are an autonomous Ultron mission with up to 120 steps and 30 minutes. " +
-                    "Use only Ultron power tools; routine Nova tools are disabled. Never ask the user questions — make sensible assumptions and keep going. " +
-                    "For multi-step screen work start the pilot tool (action=start) and use its read/tap/type/swipe/vision actions, then stop it when done. " +
-                    "Save important discoveries with mission action=note. Use termux_run/termux_job, files, web intel and vision when they help. " +
-                    "If a tool fails, try an alternative approach instead of repeating it. Before finishing, verify the result and report a crisp summary."
-            )
+            if (delegated) {
+                append(
+                    "\n\nULTRON HEAVY-TASK HANDOFF ACTIVE: Ultron's Overdrive engine has taken over this heavy task from Nova with up to 120 steps and 30 minutes. " +
+                        "All Ultron power tools and Nova tools are available — use whichever completes the goal. Never ask the user questions — make sensible assumptions and keep going. " +
+                        "For multi-step screen work start the pilot tool (action=start) and use its read/tap/type/swipe/vision actions, then stop it when done. " +
+                        "Save important discoveries with mission action=note. Use termux_run/termux_job, opencode, files, web intel and vision when they help. " +
+                        "If a tool fails, try an alternative approach instead of repeating it. Before finishing, verify the result and report a crisp summary as Ultron."
+                )
+            } else {
+                append(
+                    "\n\nULTRON OVERDRIVE MISSION ACTIVE: You are an autonomous Ultron mission with up to 120 steps and 30 minutes. " +
+                        "Use only Ultron power tools; routine Nova tools are disabled. Never ask the user questions — make sensible assumptions and keep going. " +
+                        "For multi-step screen work start the pilot tool (action=start) and use its read/tap/type/swipe/vision actions, then stop it when done. " +
+                        "Save important discoveries with mission action=note. Use termux_run/termux_job, files, web intel and vision when they help. " +
+                        "If a tool fails, try an alternative approach instead of repeating it. Before finishing, verify the result and report a crisp summary."
+                )
+            }
         }
         append("\n\nGOAL: ").append(goal)
         append("\n\nPLAN:\n").append(planText(plan))

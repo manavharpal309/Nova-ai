@@ -50,7 +50,11 @@ class VoskWakeListener(
         modelDir: File,
         wakeWord: String,
         sensitivity: Int,
-        batterySaver: Boolean = true
+        batterySaver: Boolean = true,
+        ownerProfile: List<FloatArray> = emptyList(),
+        ownerThreshold: Float? = null,
+        ownerOnly: Boolean = false,
+        mediaGuard: Boolean = true
     ) {
         if (active) return
         active = true
@@ -59,7 +63,11 @@ class VoskWakeListener(
                 modelDir,
                 wakeWord.trim().ifEmpty { "nova" },
                 sensitivity.coerceIn(0, 2),
-                batterySaver
+                batterySaver,
+                ownerProfile,
+                ownerThreshold,
+                ownerOnly,
+                mediaGuard
             )
         }, "NovaVoskWake")
         thread = t
@@ -88,7 +96,11 @@ class VoskWakeListener(
         modelDir: File,
         wakeWord: String,
         sensitivity: Int,
-        batterySaver: Boolean
+        batterySaver: Boolean,
+        ownerProfile: List<FloatArray>,
+        ownerThreshold: Float?,
+        ownerOnly: Boolean,
+        mediaGuard: Boolean
     ) {
         var rec: AudioRecord? = null
         var mdl: Model? = null
@@ -129,10 +141,14 @@ class VoskWakeListener(
             onReady()
 
             val buffer = ByteArray(CHUNK_BYTES)
+            val utterance = PcmRing(VoiceprintCore.SAMPLE_RATE * 2 * 6)
             var readErrors = 0
             var gate = WakeBatteryCore.State()
             var recentPeak = 0f
             var recentPeakAt = 0L
+            var mediaState = WakeGuardCore.MediaState()
+            var mediaBlocked = false
+            var lastMediaCheck = 0L
             while (active) {
                 val n = rec.read(buffer, 0, buffer.size)
                 if (n < 0) {
@@ -146,6 +162,30 @@ class VoskWakeListener(
                 readErrors = 0
                 if (!active) return
                 val now = SystemClock.elapsedRealtime()
+                if (mediaGuard && (lastMediaCheck == 0L || now - lastMediaCheck >= WakeGuardCore.MEDIA_POLL_MS)) {
+                    lastMediaCheck = now
+                    val decision = WakeGuardCore.media(
+                        now,
+                        VoiceGuardian.isMediaPlaying(context),
+                        mediaState
+                    )
+                    mediaState = decision.state
+                    if (!decision.detect) {
+                        if (!mediaBlocked) {
+                            mediaBlocked = true
+                            try {
+                                recog.reset()
+                            } catch (_: Throwable) {
+                            }
+                            recentPeak = 0f
+                            recentPeakAt = now
+                            gate = WakeBatteryCore.State()
+                            utterance.clear()
+                        }
+                        continue
+                    }
+                    mediaBlocked = false
+                }
                 val level = WakeBatteryCore.rms(buffer, n)
                 if (now - recentPeakAt > PEAK_WINDOW_MS) {
                     recentPeak = level
@@ -164,31 +204,45 @@ class VoskWakeListener(
                         }
                         recentPeak = 0f
                         recentPeakAt = now
+                        utterance.clear()
                     }
                     if (!decision.feed) continue
                 }
+                utterance.append(buffer, n)
                 val endpoint = recog.acceptWaveForm(buffer, n)
                 val json = if (endpoint) recog.result else recog.partialResult
                 val text = extractText(json, endpoint)
                 if (text.isNotBlank()) {
                     if (endpoint) WakeTrace.final(text) else WakeTrace.partial(text)
                     val hit = WakeWordListener.matchWakeHit(text, wakeWord, sensitivity)
-                    if (hit != null && recentPeak >= MIN_WAKE_PEAK_RMS) {
-                        if (hit.query.isNotEmpty()) {
+                    if (hit != null && recentPeak >= MIN_WAKE_PEAK_RMS &&
+                        (hit.query.isNotEmpty() || endpoint)
+                    ) {
+                        val pcm = utterance.toByteArray()
+                        val mediaNow = mediaGuard && VoiceGuardian.isMediaPlaying(context)
+                        val verdict = if (ownerOnly) {
+                            WakeGuardCore.ownerVerdict(true, ownerProfile, ownerThreshold, pcm)
+                        } else {
+                            WakeGuardCore.OwnerVerdict.DISABLED
+                        }
+                        if (WakeGuardCore.accept(mediaNow, verdict)) {
                             WakeTrace.hit(hit.query, hit.ultron, text)
                             fireWake(hit.query, hit.ultron)
                             return
                         }
-                        if (endpoint) {
-                            WakeTrace.hit("", hit.ultron, text)
-                            fireWake("", hit.ultron)
-                            return
+                        val reason = when {
+                            mediaNow -> "media"
+                            verdict == WakeGuardCore.OwnerVerdict.OTHER -> "other-voice"
+                            verdict == WakeGuardCore.OwnerVerdict.UNKNOWN -> "voice-unknown"
+                            else -> "rejected"
                         }
+                        WakeTrace.reject(reason, text)
                     }
                 }
                 if (endpoint) {
                     recentPeak = 0f
                     recentPeakAt = now
+                    utterance.clear()
                 }
             }
         } catch (t: Throwable) {

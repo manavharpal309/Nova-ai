@@ -13,8 +13,10 @@ object UltronMission {
     private const val MAX_MISSIONS = 12
     private const val MAX_NOTES = 40
     private const val DEFAULT_STEPS = 80
+    private const val DELEGATED_DEFAULT_STEPS = 120
     private const val MIN_STEPS = 10
     private const val MAX_STEPS = 120
+    private const val MISSION_NOTIF_ID = 7411
 
     private val lock = Any()
     private val idSeq = AtomicInteger(0)
@@ -145,7 +147,57 @@ object UltronMission {
         )
     }
 
-    private fun launch(ctx: Context, id: String, goal: String, maxSteps: Int, resume: Boolean) {
+    fun delegate(context: Context, goal: String, maxSteps: Int = 0): JSONObject {
+        val ctx = context.applicationContext ?: context
+        val cleanGoal = goal.trim()
+        if (cleanGoal.isEmpty()) return fail("Ultron ko heavy task dene ke liye goal do.")
+        if (AgentEngine.running) {
+            return fail(
+                "Ek agent/mission already chal raha hai: ${AgentEngine.runningGoal ?: "mission"}. Pehle use pause ya abort karo."
+            )
+        }
+        if (!LlmRouter.hasAnyProvider(ctx)) {
+            return fail("Koi LLM API key set nahi hai. Nova Settings me Gemini, DeepSeek ya OpenRouter key daalo.")
+        }
+        val steps = normalizeSteps(if (maxSteps > 0) maxSteps else DELEGATED_DEFAULT_STEPS)
+        val now = System.currentTimeMillis()
+        val id = newId(now)
+        val mission = JSONObject()
+            .put("id", id)
+            .put("goal", cleanGoal.take(500))
+            .put("status", "running")
+            .put("maxSteps", steps)
+            .put("steps", 0)
+            .put("createdAt", now)
+            .put("updatedAt", now)
+            .put("summary", "")
+            .put("plan", JSONArray())
+            .put("verified", false)
+            .put("notes", JSONArray())
+            .put("source", "ultron_delegated")
+        synchronized(lock) {
+            val list = readAll(ctx)
+            reconcile(list)
+            list.add(mission)
+            writeAll(ctx, list)
+            sp(ctx).edit().putString(KEY_ACTIVE, id).apply()
+        }
+        launch(ctx, id, cleanGoal, steps, resume = false, source = "ultron_delegated")
+        return ok(
+            "Heavy task Ultron Overdrive ko de diya: $id · max $steps steps / 30 min · background me chal raha hai.\n" +
+                "Goal: ${cleanGoal.take(200)}\n" +
+                "Result ka notification aayega. Track: ultron_task action=status id=$id"
+        )
+    }
+
+    private fun launch(
+        ctx: Context,
+        id: String,
+        goal: String,
+        maxSteps: Int,
+        resume: Boolean,
+        source: String = "ultron_mission"
+    ) {
         val appCtx = ctx.applicationContext ?: ctx
         liveMissionId = id
         val t = Thread({
@@ -156,7 +208,7 @@ object UltronMission {
                         goal = goal,
                         maxSteps = maxSteps,
                         resume = resume,
-                        source = "ultron_mission",
+                        source = source,
                         overdrive = true
                     )
                 )
@@ -170,6 +222,7 @@ object UltronMission {
     }
 
     private fun finish(ctx: Context, id: String, res: JSONObject) {
+        var delegatedNotify: Pair<String, String>? = null
         synchronized(lock) {
             val list = readAll(ctx)
             val m = list.firstOrNull { it.optString("id") == id }
@@ -203,8 +256,20 @@ object UltronMission {
             if (res.has("verified")) m.put("verified", res.optBoolean("verified", false))
             m.put("updatedAt", System.currentTimeMillis())
             writeAll(ctx, list)
+            if (m.optString("source") == "ultron_delegated" && (status == "done" || status == "failed")) {
+                val title = if (status == "done") "Ultron task complete" else "Ultron task failed"
+                delegatedNotify = title to summary.ifBlank { title }
+            }
         }
         if (liveMissionId == id) liveMissionId = null
+        val note = delegatedNotify
+        if (note != null) {
+            try {
+                HistoryStore.add(ctx, "Ultron", note.second.take(900), UltronCore.PERSONA_ID)
+            } catch (_: Throwable) {
+            }
+            NovaNotify.notify(ctx, MISSION_NOTIF_ID, note.first, note.second.take(900), false)
+        }
     }
 
     private fun format(m: JSONObject): String {
@@ -330,9 +395,6 @@ object UltronMission {
     }
 
     private fun resume(ctx: Context, args: JSONObject): JSONObject {
-        if (!UltronSuite.isUltronMode(ctx)) {
-            return fail("Ultron Overdrive sirf Ultron mode me chalta hai. Pehle 'Nova Ultron ko bulao' bolo.")
-        }
         if (AgentEngine.running) {
             return fail("Ek agent/mission already chal raha hai: ${AgentEngine.runningGoal ?: "mission"}. Pehle use pause/abort karo.")
         }
@@ -340,6 +402,7 @@ object UltronMission {
             return fail("Koi LLM API key set nahi hai. Nova Settings me key daalo.")
         }
         val idArg = args.optString("id").trim()
+        val ultronMode = UltronSuite.isUltronMode(ctx)
         val m = synchronized(lock) {
             val list = readAll(ctx)
             reconcile(list)
@@ -354,6 +417,9 @@ object UltronMission {
             if (target == null) {
                 writeAll(ctx, list)
                 null
+            } else if (!ultronMode && target.optString("source") != "ultron_delegated") {
+                writeAll(ctx, list)
+                return fail("Ultron Overdrive sirf Ultron mode me chalta hai. Pehle 'Nova Ultron ko bulao' bolo.")
             } else {
                 target.put("status", "running").put("updatedAt", System.currentTimeMillis())
                 writeAll(ctx, list)
@@ -364,10 +430,11 @@ object UltronMission {
         val id = m.optString("id")
         val goal = m.optString("goal")
         val maxSteps = normalizeSteps(m.optInt("maxSteps", DEFAULT_STEPS))
+        val source = m.optString("source").ifEmpty { "ultron_mission" }
         val cp = AgentStore.loadCheckpoint(ctx)
         val canResume = cp != null && cp.optString("goal") == goal
         if (!canResume) AgentStore.clearCheckpoint(ctx)
-        launch(ctx, id, goal, maxSteps, resume = canResume)
+        launch(ctx, id, goal, maxSteps, resume = canResume, source = source)
         return ok("Mission $id resume ho rahi hai (Overdrive, ${if (canResume) "checkpoint se" else "fresh"}). Track: mission action=status id=$id")
     }
 
