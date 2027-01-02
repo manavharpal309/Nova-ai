@@ -17,7 +17,7 @@ object ToolSelector {
         "memory", "mood", "persona",
         "agent_task", "agent_control", "schedule_agent", "trigger_agent", "routine",
         "morning_briefing", "night_review", "weekly_review", "device_health", "expense_agent", "bill_agent", "health_agent", "relationship_agent", "daily_briefing",
-        "clipboard_ai", "macro_recorder", "file_manager", "pdf_image_toolkit",
+        "clipboard_ai", "macro_recorder", "file_manager", "pdf_image_toolkit", "document_studio",
         "screen_recorder", "screenshot_ai", "focus_automation", "floating_bubble", "share_inbox",
         "deep_research", "price_tracker", "page_monitor", "rss_digest", "summarize_link", "doc_chat",
         "security_recon", "github", "visual_memory", "study", "portfolio", "travel",
@@ -70,6 +70,8 @@ object ToolSelector {
             setOf("file_manager", "pdf_image_toolkit"),
         Regex("""\b(pdf|merge pdf|split pdf|pdf.*images|images?.*pdf|compress image|image compress|resize image|image resize|photo resize)\b""") to
             setOf("pdf_image_toolkit"),
+        Regex("""\b(word file|word doc|word document|docx|excel|spreadsheet|xlsx|powerpoint|pptx|ppt|presentation|slides|resume|cv|biodata|hindi pdf|pdf banao|pdf bana|document banao|doc banao|report banao|letter banao|application letter|offer letter|leave letter)\b""") to
+            setOf("document_studio", "pdf_image_toolkit"),
         Regex("""\b(screen record(?:ing)?|record (?:the )?screen|screen recorder)\b""") to setOf("screen_recorder"),
         Regex("""\b(screenshots?|screen shots?|screen capture|capture screen)\b""") to setOf("screenshot_ai"),
         Regex("""\b(live screen|screen share|screen sharing|game commentary|live commentary|game commentary karo|screen dekhte)\b""") to

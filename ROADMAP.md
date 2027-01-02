@@ -3,9 +3,9 @@
 Goal: Nova ko reliable personal AI companion + phone agent banane ke liye step-by-step ProMax.
 Constraint: sirf phone (3.7GB RAM, 8 core, ~7.3GB free storage, no PC, no root).
 Rule: har release me 1-2 features, unit tests pass, `./build-apk.sh`, device par install + test, phir OTA sync.
-Current: **v2.88 (versionCode 189)** — Whiteboard teaching: `whiteboard` tool se full-screen animated whiteboard par step-by-step lesson draw hota hai (title, bullets, equation, flow/box/circle/arrow/line diagrams) aur local TTS narration chalta hai; live call me `narrate=false` par Gemini khud padhata hai; `save_cards=true` ya board ka Cards button step flashcards study deck me add karta hai (study/quiz routing).
+Current: **v2.89 (versionCode 190)** — Document studio: `document_studio` tool se Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`), PDF (Hindi text support) aur resume/CV/biodata banta hai — pure-Kotlin OOXML + PdfDocument, koi Termux dependency nahi; files Downloads/Nova me save hoti hain aur shareable content URI return hota hai (WhatsApp/sharing ke liye).
 
-## Shipped (2.37 → 2.88)
+## Shipped (2.37 → 2.89)
 - 2.38: compact tool guide + smart tool loading (speed fix)
 - 2.39–2.42: Morning Briefing, Routine Scheduler, Night Review, Notification Triage agents
 - 2.43: Communication pack (notification intelligence, smart reply, email agent, call screening, Telegram/Discord, voice note transcriber)
@@ -49,6 +49,7 @@ Current: **v2.88 (versionCode 189)** — Whiteboard teaching: `whiteboard` tool 
 - 2.86: WhatsApp pack — `whatsapp_read` (open chat screen text via accessibility ya recent notifications snapshot/history, TTS local speak), `send_whatsapp_file` (latest gallery photo ya path/content URI se attachment, NovaShareProvider + share sheet, accessibility se contact select + Send auto-tap, 100MB cap), `whatsapp_call` (voice/video call button auto-tap from chat, fallback manual instruction), WhatsApp Business w4b support (`business=true`), 3 new tools registered async + ToolPolicy/VoiceGuardian/ToolSelector/Prefs guide
 - 2.87: Live Vision pack — `live_screen` tool (live voice session only): LiveScreenActivity MediaProjection consent + LiveScreenService foreground (`mediaProjection`, Stop action notification) low-FPS screen frames (720px wide, JPEG ~55 quality, 1s QA / 0.7s game) Gemini Live ko `sendVideoFrame` se stream; `mode=qa` screen Q&A prompt, `mode=game` Hinglish game commentary prompt; LiveScreenCore battery guard (<=20% charging off: FPS slow + duration 30s cap, <=10%: 15s, <=5%: block) + resolution scaling; session end par auto-stop; live_screen tool registered + ToolSelector/Prefs guide
 - 2.88: Whiteboard teaching pack — `whiteboard` tool + WhiteboardActivity full-screen animated board (1000x1400 normalized layout, step title/bullets/equation, diagrams from hints: `flow: A -> B -> C`, `box:`, `circle:`, `arrow:`, `line:`); WhiteboardCore parser/layout/wrap/flashcards + tests; step-by-step reveal animation + local TTS narration (`narrate=true`), live calls me `narrate=false`; Prev/Replay/Next/Cards/Close controls; `save_cards=true` ya Cards button se StudyTool.addWhiteboardCards step flashcards study deck me add (study routing); tool registered async + ToolSelector/Prefs guide
+- 2.89: Document studio pack — `document_studio` tool (async): docx/xlsx/pptx pure-Kotlin OOXML zip builders (docx paragraphs/headings/bullets, xlsx multi-sheet inline strings + numeric cells + CSV/TSV input, pptx slides master/layout/theme + title/bullets), Hindi-safe PDF via PdfDocument + StaticLayout (Devanagari rendering, page numbers, page-break guard), resume/CV builder (fields -> PDF/DOCX/both); DocumentStudioCore (parsers/sanitizers/zip) + DocumentStudioTool (Downloads/Nova MediaStore save + NovaShareProvider content URI); DocumentStudioCoreTest + ToolSelector/Prefs routing ("word file", "excel", "ppt", "resume", "hindi pdf" etc.)
 
 ## Phase 0 — Base mazboot (abhi)
 - [x] Nova 2.59 install + verify; purane APK delete (sirf latest APK rakha, ~400MB free)
@@ -91,7 +92,7 @@ Current: **v2.88 (versionCode 189)** — Whiteboard teaching: `whiteboard` tool 
 - [x] 2.86 — WhatsApp pack: chats read aloud (accessibility/notification parse via `whatsapp_read`), photos/files send (`send_whatsapp_file`), WhatsApp voice/video call trigger (`whatsapp_call`), WhatsApp Business support
 - [x] 2.87 — Live Vision pack: live screen share Q&A (`live_screen mode=qa`, MediaProjection low-FPS frames -> Gemini Live, battery guard); live game commentary (`mode=game`)
 - [x] 2.88 — Whiteboard teaching: full-screen animated whiteboard (`whiteboard` tool, WhiteboardActivity, TTS narration, save_cards study flashcards)
-- [ ] 2.89 — Document studio: Word/Excel/PowerPoint/resume creation + Hindi PDF (Termux python-docx/openpyxl/python-pptx/reportlab, pure-Kotlin fallback)
+- [x] 2.89 — Document studio: Word/Excel/PowerPoint/resume creation + Hindi PDF (pure-Kotlin OOXML + PdfDocument, Downloads/Nova + shareable URI)
 - [ ] 2.90 — Social + deploy + watchlist: Instagram/Facebook post (share-intent prefill, accessibility auto-post optional); Vercel deploy via Termux/REST (Ultron dev tool); stock/crypto watchlist + alerts
 - [ ] 2.91 — Live wallpaper characters: WallpaperService 3D/2D avatar, low-RAM fallback, character picker
 - Note: heavy tasks (coding/deploy/live vision in Ultron) Nova se Ultron Overdrive ko delegate; builds/tests GitHub Actions par (phone par gradle build nahi).

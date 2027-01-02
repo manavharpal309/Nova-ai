@@ -564,6 +564,112 @@ object NovaTools {
         )
         .put(
             function(
+                "document_studio",
+                "Create real documents on the phone: Word (.docx), Excel (.xlsx), PowerPoint (.pptx), PDF (Hindi/English supported) and polished resumes/CVs. action=docx/pdf: give title + content (markdown-like: '# Heading', '## Subheading', '- bullet', plain paragraphs) or sections array. action=xlsx: sheets [{name, rows:[[...]]}] or rows/csv/tsv. action=pptx: slides [{title, bullets:[...]}] or content ('# Slide title' + '- bullets'). action=resume: structured fields name, role, phone, email, location, link, summary, skills, experience [{role, company, period, bullets}], education [{degree, institution, period, score}], projects, certifications, languages; format=pdf/docx/both (default both). Files save to Downloads/Nova and return a content URI usable for sharing/WhatsApp. Use for 'Word file banao', 'Excel sheet banao', 'PPT banao', 'resume/CV banao', 'Hindi PDF banao', 'report/letter/document banao'.",
+                JSONObject()
+                    .put("action", prop("STRING", "docx, xlsx, pptx, pdf or resume; default docx", listOf("docx", "xlsx", "pptx", "pdf", "resume")))
+                    .put("title", prop("STRING", "Document title, deck title or sheet name"))
+                    .put("filename", prop("STRING", "Optional output file base name (without extension)"))
+                    .put("content", prop("STRING", "Markdown-like text: '# Heading', '## Subheading', '- bullet', plain paragraphs"))
+                    .put(
+                        "sections",
+                        arrayOfObjectsProp(
+                            "Structured document sections for docx/pdf",
+                            JSONObject()
+                                .put("heading", prop("STRING", "Section heading"))
+                                .put("paragraphs", prop("ARRAY", "Paragraph strings"))
+                                .put("bullets", prop("ARRAY", "Bullet strings")),
+                            listOf("heading")
+                        )
+                    )
+                    .put(
+                        "sheets",
+                        arrayOfObjectsProp(
+                            "Sheets for xlsx",
+                            JSONObject()
+                                .put("name", prop("STRING", "Sheet name (max 31 chars)"))
+                                .put(
+                                    "rows",
+                                    JSONObject().put("type", "ARRAY").put("description", "Rows of cell values")
+                                        .put(
+                                            "items",
+                                            JSONObject().put("type", "ARRAY")
+                                                .put("items", JSONObject().put("type", "STRING"))
+                                        )
+                                ),
+                            listOf("rows")
+                        )
+                    )
+                    .put(
+                        "rows",
+                        JSONObject().put("type", "ARRAY").put("description", "Single-sheet rows of cell values (alternative to sheets)")
+                            .put(
+                                "items",
+                                JSONObject().put("type", "ARRAY")
+                                    .put("items", JSONObject().put("type", "STRING"))
+                            )
+                    )
+                    .put("csv", prop("STRING", "CSV or TSV text for xlsx (alternative to sheets/rows)"))
+                    .put(
+                        "slides",
+                        arrayOfObjectsProp(
+                            "Slides for pptx",
+                            JSONObject()
+                                .put("title", prop("STRING", "Slide title"))
+                                .put("bullets", prop("ARRAY", "Bullet points")),
+                            listOf("title")
+                        )
+                    )
+                    .put("name", prop("STRING", "Resume: full name"))
+                    .put("role", prop("STRING", "Resume: job role or headline"))
+                    .put("phone", prop("STRING", "Resume: phone number"))
+                    .put("email", prop("STRING", "Resume: email"))
+                    .put("location", prop("STRING", "Resume: city/location"))
+                    .put("link", prop("STRING", "Resume: LinkedIn/portfolio link"))
+                    .put("summary", prop("STRING", "Resume: professional summary"))
+                    .put("skills", prop("ARRAY", "Resume: skills"))
+                    .put(
+                        "experience",
+                        arrayOfObjectsProp(
+                            "Resume: work experience",
+                            JSONObject()
+                                .put("role", prop("STRING", "Job title"))
+                                .put("company", prop("STRING", "Company"))
+                                .put("period", prop("STRING", "Dates/period"))
+                                .put("bullets", prop("ARRAY", "Achievements/responsibilities")),
+                            emptyList()
+                        )
+                    )
+                    .put(
+                        "education",
+                        arrayOfObjectsProp(
+                            "Resume: education",
+                            JSONObject()
+                                .put("degree", prop("STRING", "Degree/course"))
+                                .put("institution", prop("STRING", "School/college/university"))
+                                .put("period", prop("STRING", "Years"))
+                                .put("score", prop("STRING", "CGPA/percentage")),
+                            emptyList()
+                        )
+                    )
+                    .put(
+                        "projects",
+                        arrayOfObjectsProp(
+                            "Resume: projects",
+                            JSONObject()
+                                .put("name", prop("STRING", "Project name"))
+                                .put("description", prop("STRING", "Description"))
+                                .put("bullets", prop("ARRAY", "Highlights")),
+                            emptyList()
+                        )
+                    )
+                    .put("certifications", prop("ARRAY", "Resume: certifications/achievements"))
+                    .put("languages", prop("ARRAY", "Resume: languages"))
+                    .put("format", prop("STRING", "Resume output: pdf, docx or both; default both", listOf("pdf", "docx", "both")))
+            )
+        )
+        .put(
+            function(
                 "set_brightness",
                 "Set the phone screen brightness to a percentage from 0 to 100. Requires Modify system settings permission.",
                 JSONObject().put("percent", prop("NUMBER", "Brightness percentage from 0 to 100")),
@@ -1839,7 +1945,7 @@ object ToolRunner {
         "get_weather", "screen_vision", "translate_screen",
         "translate_text", "get_news", "daily_briefing", "morning_briefing", "routine", "night_review", "weekly_review", "device_health", "expense_agent", "bill_agent", "health_agent", "relationship_agent", "notification_triage",
         "notification_intelligence", "smart_reply", "email_agent", "call_screening", "telegram_discord", "voice_note_transcribe",
-        "web_fetch", "live_rates", "qr_code", "camera_vision", "live_screen", "whiteboard",
+        "web_fetch", "live_rates", "qr_code", "camera_vision", "live_screen", "whiteboard", "document_studio",
         "agent_task", "agent_control", "swarm", "council", "web_search", "wait",
         "termux_check", "termux_run", "build_apk", "opencode",
         "location", "scan_qr", "screen_time", "send_whatsapp",
@@ -2130,6 +2236,10 @@ object ToolRunner {
                 }
                 mainHandler.post { callback(result) }
             }
+            "document_studio" -> worker.execute {
+                val result = DocumentStudioTool.run(appContext, args)
+                mainHandler.post { callback(result) }
+            }
             "camera_vision" -> {
                 val mode = args.optString("mode").trim().lowercase().ifEmpty { "look" }
                 if (mode == "start" || mode == "stop") {
@@ -2337,6 +2447,7 @@ object ToolRunner {
             "camera_vision" -> fail("camera_vision must be called asynchronously")
             "live_screen" -> fail("live_screen must be called asynchronously")
             "whiteboard" -> fail("whiteboard must be called asynchronously")
+            "document_studio" -> fail("document_studio must be called asynchronously")
             "agent_task" -> fail("agent_task must be called asynchronously")
             "swarm" -> fail("swarm must be called asynchronously")
             "council" -> fail("council must be called asynchronously")
