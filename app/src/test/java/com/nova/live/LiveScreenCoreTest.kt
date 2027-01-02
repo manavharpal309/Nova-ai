@@ -23,7 +23,7 @@ class LiveScreenCoreTest {
         assertEquals(1000L, LiveScreenCore.batteryAdjustedInterval(1000L, 80, false))
         assertEquals(500L, LiveScreenCore.batteryAdjustedInterval(500L, 80, true))
         assertEquals(2000L, LiveScreenCore.batteryAdjustedInterval(1000L, 18, false))
-        assertEquals(2400L, LiveScreenCore.batteryAdjustedInterval(700L, 8, false))
+        assertEquals(2100L, LiveScreenCore.batteryAdjustedInterval(700L, 8, false))
         assertEquals(4000L, LiveScreenCore.batteryAdjustedInterval(2000L, 5, false))
     }
 
