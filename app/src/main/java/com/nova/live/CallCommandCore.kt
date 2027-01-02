@@ -16,7 +16,7 @@ object CallCommandCore {
         "uthana mat", "uthao mat", "mat uthana",
         "don't answer", "dont answer", "do not answer",
         "don't pick up", "dont pick up", "do not pick up", "pick mat karo"
-    )
+    ).map(::normalize)
 
     private val ANSWER_PHRASES = listOf(
         "pick up", "pickup", "pick up the call", "pick up karo", "pick karo",
@@ -24,7 +24,7 @@ object CallCommandCore {
         "receive", "receive call", "receive karo", "accept", "accept call", "accept karo",
         "uthao", "utha", "utha lo", "uthao call", "call uthao", "phone uthao",
         "call utha lo", "phone utha lo"
-    )
+    ).map(::normalize)
 
     fun normalize(text: String): String =
         text.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").trim()
